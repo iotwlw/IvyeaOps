@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IvyeaOps 运营流程图谱</title>
+  <style>
+    :root { color-scheme: light; --ink:#172c26; --sub:#4f6058; --forest:#123a2e; --accent:#28614d; --line:#d5ded6; --paper:#f8f8f2; --white:#fff; --sage:#e6efe7; --amber:#fff2d9; --amber-ink:#6d4820; --nav-width:248px; }
+    * { box-sizing:border-box; }
+    html { scroll-padding-top:18px; }
+    body { margin:0; color:var(--ink); background:var(--paper); font:15px/1.65 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif; }
+    a { color:var(--accent); text-underline-offset:3px; }
+    a:focus-visible, button:focus-visible, summary:focus-visible { outline:3px solid #ac671d; outline-offset:3px; }
+    button, summary { font:inherit; }
+    button { cursor:pointer; }
+    h1,h2,h3,h4,p { margin:0; }
+    h1 { font-size:clamp(32px,4vw,58px); font-weight:750; letter-spacing:-.045em; line-height:1.18; }
+    h2 { font-size:30px; line-height:1.25; letter-spacing:-.025em; }
+    h3 { font-size:22px; line-height:1.4; }
+    h4 { font-size:16px; }
+    .mast { background:var(--forest); color:#f7f6ea; padding:34px max(32px,calc((100vw - 1320px)/2)) 37px; }
+    .mast p { margin-top:13px; color:#dbe7df; max-width:69ch; }
+    .mast .eyebrow { margin:0 0 10px; font-size:13px; color:#d3e1d4; letter-spacing:.11em; }
+    .layout { max-width:1384px; padding:0 32px 48px; margin:auto; display:grid; grid-template-columns:var(--nav-width) minmax(0,1fr); gap:40px; align-items:start; }
+    .nav { position:sticky; top:0; max-height:100vh; overflow:auto; scrollbar-width:thin; padding:27px 12px 22px 0; border-right:1px solid var(--line); }
+    .nav h2 { font-size:13px; font-weight:700; color:var(--sub); margin:18px 0 4px 10px; }
+    .nav a { display:block; padding:5px 10px; margin:1px 2px 1px 0; color:var(--ink); text-decoration:none; border-radius:5px; }
+    .nav a:hover, .nav a[aria-current="page"] { background:var(--sage); }
+    .nav a[aria-current="page"] { box-shadow:inset 3px 0 var(--accent); font-weight:700; }
+    .nav .priority { color:var(--accent); font-weight:700; }
+    main { padding-top:28px; min-width:0; }
+    .view { max-width:1000px; }
+    .section-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 15px; margin-bottom:8px; }
+    .section-head code { color:var(--sub); font-size:13px; overflow-wrap:anywhere; }
+    .lead { max-width:78ch; color:var(--sub); margin:0 0 20px; font-size:16px; }
+    .subnav { display:flex; flex-wrap:wrap; gap:7px; margin:22px 0 16px; }
+    .subnav button { border:1px solid var(--line); border-radius:5px; padding:7px 11px; color:var(--forest); background:var(--white); }
+    .subnav button[aria-pressed="true"] { color:var(--white); background:var(--forest); border-color:var(--forest); }
+    .chart-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 12px; margin:2px 0 5px; }
+    .chart-note { color:var(--sub); margin-bottom:14px; }
+    .label { display:inline-block; font-size:12px; font-weight:700; line-height:1.45; border-radius:4px; padding:3px 7px; color:var(--accent); background:var(--sage); }
+    .label.proposed { color:var(--amber-ink); background:var(--amber); }
+    .flow { list-style:none; padding:0; margin:0; display:grid; gap:22px; }
+    .flow li { display:grid; grid-template-columns:minmax(0,1fr) minmax(185px,.67fr); column-gap:46px; position:relative; min-width:0; }
+    .node, .branch { border:1px solid var(--line); border-radius:8px; padding:11px 14px; min-width:0; }
+    .node { position:relative; display:flex; flex-direction:column; justify-content:center; background:var(--white); }
+    .node.start, .node.result { background:var(--sage); border-color:#bdcfbf; }
+    .node.decision { border-color:#c6ac77; background:#fffcf4; }
+    .node p, .branch p { color:var(--sub); font-size:14px; margin-top:2px; overflow-wrap:anywhere; }
+    .kind { color:var(--accent); font-size:12px; font-weight:700; margin-right:8px; white-space:nowrap; }
+    .decision .kind { color:var(--amber-ink); }
+    .flow li:not(:last-child) .node::after { content:"↓"; position:absolute; top:100%; left:50%; transform:translateX(-50%); color:var(--accent); line-height:24px; font-size:18px; }
+    .branches { align-self:center; display:grid; gap:6px; min-width:0; }
+    .branch { position:relative; background:#f1f1e8; border-color:#dedfd2; }
+    .branch::before { content:"→"; position:absolute; right:100%; width:46px; top:50%; transform:translateY(-50%); text-align:center; color:var(--accent); font-size:19px; }
+    .branch strong { font-size:14px; }
+    .after { margin-top:25px; border-top:1px solid var(--line); padding-top:13px; }
+    .after ul { padding-left:21px; margin:5px 0 14px; }
+    .after li + li { margin-top:5px; }
+    .sources { margin-top:14px; color:var(--sub); }
+    .sources summary { cursor:pointer; color:var(--accent); font-weight:650; }
+    .sources ul { margin:6px 0 0; padding-left:22px; }
+    .sources li { overflow-wrap:anywhere; }
+    .matrix { overflow:auto; margin:16px 0 12px; }
+    table { width:100%; border-collapse:collapse; background:var(--white); }
+    td,th { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { background:var(--sage); }
+    .jump { display:flex; flex-wrap:wrap; gap:7px 18px; margin:16px 0 0; }
+    .jump a { font-weight:650; }
+    footer { color:var(--sub); border-top:1px solid var(--line); font-size:13px; margin-top:35px; padding-top:12px; }
+    @media (max-width:850px) { .layout { --nav-width:170px; padding-inline:20px; gap:19px; } .mast { padding-inline:20px; } .flow li { grid-template-columns:minmax(0,1fr) minmax(140px,.65fr); column-gap:30px; } .branch::before { width:30px; } }
+    @media (max-width:610px) { .layout { display:block; } .nav { position:static; max-height:180px; border-right:0; border-bottom:1px solid var(--line); } .flow li { grid-template-columns:1fr; row-gap:7px; } .branch { margin-left:16px; } .branch::before { content:"↳"; width:16px; } .flow li:not(:last-child) .node::after { display:none; } .flow li:not(:last-child)::after { content:"↓"; position:absolute; top:100%; left:50%; color:var(--accent); line-height:22px; } }
+    @media print { .mast { color:#111; background:#fff; padding:0 0 12px; } .mast p,.mast .eyebrow { color:#333; } .layout { display:block; padding:0; } .nav,.subnav,.jump,footer { display:none; } main { padding:0; } .view[hidden], .subview[hidden] { display:block; } .view + .view { break-before:page; } .subview + .subview { break-before:page; } .flow li,table tr { break-inside:avoid; } details::details-content { content-visibility:visible; } }
+  </style>
+</head>
+<body>
+  <header class="mast">
+    <p class="eyebrow">IvyeaOps · 运营与产品设计</p>
+    <h1>从发现问题到验证结果</h1>
+    <p>按板块查看数据入口、判断条件、人工决策与产出。广告专题展开从看数、出建议到审批、执行和复盘的路径。</p>
+  </header>
+  <div class="layout">
+    <nav class="nav" id="navigation" aria-label="板块目录"></nav>
+    <main id="main">
+      <noscript>请启用浏览器的 JavaScript 查看板块流程图。本页不请求网络资源。</noscript>
+      <div id="views"></div>
+      <footer>核对日期 2026-11-30。源码基线 IvyeaOps <code>adf3498</code>、IvyeaAgent <code>d8c4ae1</code>。源码链接指向当前仓库及同级 IvyeaAgent 仓库。</footer>
+    </main>
+  </div>
+  <script>
+  "use strict";
+  const groups = [
+    ["导览", ["overview", "advertising"]],
+    ["任务与自动化", ["console", "capabilities", "inbox", "approvals", "schedules"]],
+    ["运营", ["bi", "dashboard", "store", "market", "playbook", "listing", "image-translate", "tools"]],
+    ["知识与系统", ["brain", "terminal", "servmon", "agents", "settings", "users"]]
+  ];
+
+  const boards = {
+    overview: {
+      title:"运营全景",
+      lead:"把市场机会、自家经营指标和运营任务连起来。团队可以沿这条路径接力，具体板块仍可独立使用。",
+      flow:[
+        ["start","发现机会或异常","运营从市场看板、经营分析、我的店铺、收件箱进入，锁定站点、店铺、ASIN 和数据周期。"],
+        ["work","把问题查到可行动","市场调研补外部证据，分析工具查单个 ASIN，广告专题下钻到活动、关键词或搜索词。"],
+        ["decision","挑出值得做的动作","把目标、证据、成本和责任人写清。打法推荐生成方案，Listing 和图片翻译交付素材，任务台调用已有技能。",[
+          ["证据缺失或口径不齐","先补数据或继续观察，保留缺口和复查时间。"],
+          ["涉及线上广告变更","进入对应广告工单或 Agent 审批，按所选入口的权限和控制执行。"]]],
+        ["result","验收并沉淀","运营验收结果，从经营分析观察后续变化。可复用的判断写入知识库或技能，定时任务承担周期性检查。"]
+      ],
+      notes:[
+        "上图是运营协作方式。板块间的人工交接、执行后效果归因和复盘写回，需要团队按业务安排。",
+        "目录来自 17 个当前可用导航板块，补充账户菜单的系统配置、用户管理和跨入口广告专题。旧头程比价、资讯已重定向，旧领星 ERP 入口归入我的店铺。"
+      ],
+      links:[["进入广告专题","advertising"],["查看操盘的数据入口","store"],["查看经营结果","bi"]],
+      sources:[
+        ["现行导航","../client/src/lib/navRegistry.ts",69],["旧路由归并","../client/src/App.tsx",221],
+        ["知识库 · 角色输入输出设计",null],["运营SOP／卖家精灵直播／逐期字幕摘要／大咖454_AI系统驱动亚马逊运营_字幕学习笔记.md，章节「如何将AI工具从聊天窗口转化为固定输入输出的运营工作台？」",null]
+      ]
+    },
+    advertising: {
+      title:"广告运营",
+      entry:"我的店铺 → 广告 / 工单",
+      lead:"从预算花在哪、为什么没转化，到能否执行与如何证明生效。网页工单、任务台会话审批和飞书巡检都能涉及广告，各有自己的权限和操作记录。"
+    },
+    console: {
+      title:"任务台", entry:"/console",
+      lead:"把一次运营问题交给 Agent，持续看到取数、工具调用、审批和交付物。",
+      flow:[
+        ["start","说清任务范围","输入目标和站点、店铺、ASIN，按需附报表或图片，也可从场景或预设开启。"],
+        ["work","匹配技能、模型和工作区","IvyeaAgent 在会话内流式取数和调用工具，使用本轮上下文。"],
+        ["decision","工具动作可执行吗？","命中会话授权时继续处理，远程确认档显示批准、拒绝或停止选项。",[
+          ["只读或未确认","写入只能给出计划或被拒绝，用户可继续补充数据和要求。"]]],
+        ["result","接收答案和会话产物","读取本轮回复和随附文件，可下载交付物、回到历史会话继续。"]
+      ],
+      links:[["选择能力","capabilities"],["处理待审批","approvals"]],
+      sources:[["输入、执行和产物","../client/src/pages/workbench/Console.tsx",944],["产物附在答案下","decisions/0035-artifacts-live-under-the-answer.md"]]
+    },
+    capabilities: {
+      title:"能力市场", entry:"/capabilities",
+      lead:"给运营任务准备可重复使用的技能、数据源和执行预设。",
+      flow:[
+        ["start","明确缺哪种能力","从社区找到现成技能，或创建技能、添加 MCP 数据源、选择外部智能体。"],
+        ["work","安装并查看实际可用状态","检查技能是否挂载到 Agent，核对连接器来源、连通性和免审批设置。"],
+        ["decision","进入自动匹配还是手动运行？","已挂载的技能可被任务台识别，也可预选某个技能。",[
+          ["未挂载","从技能运行入口手动使用。"],["Claude Code 的 MCP","此处展示连接状态，配置由它自己的入口管理。"]]],
+        ["result","把重复工作存成预设","把技能、审批档位、工作区和判断标准保存下来，下次从任务台复用。"]
+      ],
+      links:[["回任务台运行","console"]],
+      sources:[["技能挂载与预设","../client/src/pages/workbench/Capabilities.tsx",93],["自定义 MCP 的设计决策","decisions/0034-custom-mcp-data-sources.md"]]
+    },
+    inbox: {
+      title:"收件箱", entry:"/inbox",
+      lead:"在一个位置发现需要接手的事项，再跳到实际处理入口。",
+      flow:[
+        ["start","汇集当前用户可见事项","聚合会话待审批、领星工单、连接失败、运营异动和定时任务结果。"],
+        ["work","按处理优先级排列","审批、工单、连接失败置顶。异动和定时结果主要看近 7 天。"],
+        ["decision","事项是否需要实质处理？","需处理时从收件箱跳转至对应业务入口。",[
+          ["只是通知","可标为已读。"],["聚合源部分失败","显示其他成功获取的事项。"]]],
+        ["result","回到收件箱确认处理状态","审批或工单以其原记录的结果为准。标已读仍会保留需要处理的事项。"]
+      ],
+      links:[["会话审批","approvals"],["广告工单","advertising/tickets"]],
+      sources:[["聚合规则和时效","../server/app/services/inbox_service.py",82],["收件箱设计","decisions/0038-inbox-and-store-insights.md",15]]
+    },
+    approvals: {
+      title:"待审批", entry:"/approvals",
+      lead:"集中处理任务台中等待用户确认的工具动作，常见例子是启动具有写能力的调用。",
+      flow:[
+        ["start","收到会话权限请求","远程确认档的工具动作发出权限请求，同一请求可出现在会话卡和待审批列表。"],
+        ["work","核对动作及会话","打开原会话看上下文，核对改什么、影响哪里，以及当前授权范围。"],
+        ["decision","由发起人决定是否放行","可只批准本次、批准该会话同类动作、拒绝或停止。",[
+          ["非会话发起人","后端拒绝处理。"],["请求过期或已处理","返回相应状态，由会话刷新。"]]],
+        ["result","会话继续或中止","Agent 收到结果并继续返回工具进度或终止。广告网页工单另在我的店铺处理。"]
+      ],
+      links:[["查看广告三类入口","advertising/agent"]],
+      sources:[["待处理权限的获取和提交","../server/app/routers/ivyea_agent.py",587],["会话审批档位","../client/src/lib/approvalModes.ts",59]]
+    },
+    schedules: {
+      title:"定时任务", entry:"/schedules",
+      lead:"用固定节奏重复收集证据，留下每轮结果和失败原因。",
+      flow:[
+        ["start","定义内容与频率","填写任务描述、Cron 计划和可选技能或工作区，可预览或试跑。"],
+        ["work","到期排定下次时间","调度器识别到期任务，按任务所有者身份执行。"],
+        ["decision","能按当前预算运行吗？","自动运行通过预算门槛后，以只读方式运行，不等待远程确认。",[
+          ["自动任务超预算","记录本次跳过。"],["手动试跑","手动触发不受这项自动预算限制。"]]],
+        ["result","保留运行结果","保存输出或失败原因，符合条件的结果进收件箱。跳过保留在运行记录。"]
+      ],
+      links:[["查看收件箱","inbox"],["了解独立的店铺巡检","advertising/patrol"]],
+      sources:[["调度、预算与执行","../server/app/services/schedules.py",310],["定时结果如何进入收件箱","../server/app/services/inbox_service.py",184]]
+    },
+    bi: {
+      title:"经营分析", entry:"/bi",
+      lead:"用自家产品的日数据看销售、广告和利润往哪边变，再定位贡献来源。",
+      flow:[
+        ["start","接通领星并启用本地同步","管理员选择店铺和同步范围，默认需主动开启。"],
+        ["work","按店铺和日期拉产品表现","逐日分页入库，按店、日、ASIN 去重，重拉最近 3 天承接延迟更新。"],
+        ["decision","日期和店铺的数据齐了吗？","按查询范围与可比前期聚合，核对同步进度及统计口径。",[
+          ["同步断点或覆盖不足","页面提示缺口，失败项退避后可继续同步。"]]],
+        ["result","看业务贡献并导出","钻取销售、广告或利润，按维度核查，必要时导出 CSV。跨店按同步时领星统一换算的币种阅读。"]
+      ],
+      sources:[["本地仓方案","decisions/0039-bi-warehouse.md",12],["同步与回补","../server/app/services/bi/sync.py",129],["页面读取与导出","../client/src/pages/workbench/bi/BiPage.tsx",252]]
+    },
+    dashboard: {
+      title:"市场看板", entry:"/dashboard",
+      lead:"回答市场有没有变化、哪些对象值得进一步调查。",
+      flow:[
+        ["start","选站点和关注对象","在大盘、关键词、竞品、自有 ASIN 中选择目标，查看可用的数据源。"],
+        ["work","采集并对比市场信号","大盘显示趋势与类目快照，监控项使用手动或后台采集的快照。"],
+        ["decision","变化值得跟进吗？","对阈值命中的异动看详情，结合来源和采集日期判断影响。",[
+          ["数据源未配置或缺数","标出未配置或空数据状态，待补证据后再下判断。"]]],
+        ["result","生成调研线索","锁定关键词、类目或 ASIN，进入市场调研或专项分析继续查证。"]
+      ],
+      links:[["市场调研","market"],["分析工具","tools"]],
+      sources:[["现行看板分组","../client/src/pages/workbench/Home.tsx",79],["快照与异动入口","../server/app/routers/home.py",682]]
+    },
+    store: {
+      title:"我的店铺", entry:"/store",
+      lead:"聚合自家店铺的经营数据和广告工单，由管理员处理。",
+      flow:[
+        ["start","开启领星数据并选择范围","优化建议和工单按所选店铺，广告看板和促销页使用各自的查询范围。"],
+        ["work","查看五类店铺视图","广告包含看板和优化建议，另有利润、库存、促销及工单。可经商品链接查 ASIN 详情。"],
+        ["decision","现有证据够做判断吗？","利润按本币解读，库存关注可售天数和缺货。",[
+          ["利润或库存连接失败","若有旧缓存，显示日期和失败原因。"],["库存关键字段缺失","不生成补货建议。"]]],
+        ["result","把问题交给负责板块","广告动作可建工单。利润、库存和促销发现由对应运营人员跟进。"]
+      ],
+      links:[["广告专题","advertising"],["跨时间看经营指标","bi"]],
+      sources:[["我的店铺标签与数据范围","../client/src/pages/workbench/Home.tsx",79],["利润与库存缓存","../server/app/services/store_insights_service.py",140],["ASIN 详情汇聚","../server/app/routers/asin.py",125]]
+    },
+    market: {
+      title:"市场调研", entry:"/market",
+      lead:"用实际市场数据做入场判断，把值得继续深挖的机会和风险留下来。",
+      flow:[
+        ["start","填关键词或 ASIN","指定站点与可用数据源，例如 Sorftime 或卖家精灵。"],
+        ["work","拉类目、关键词与竞品证据","服务端先预采集，随后交给模型流式整合。经过能力映射的自定义 MCP 也可作为数据源。"],
+        ["decision","证据覆盖够吗？","数据部分缺失会提示，运营核对结论和关键证据。",[
+          ["全部来源无数据","返回失败，补源或调整关键词、ASIN 和站点后重新运行。"]]],
+        ["result","保存市场调研报告","在历史中回查，按页面支持导出 MD、CSV、HTML，或带着明确问题继续深挖。"]
+      ],
+      links:[["将调研变为打法","playbook"],["制作 Listing","listing"]],
+      sources:[["预采集与缺失分支","../server/app/routers/market.py",340],["前端历史与导出","../client/src/pages/workbench/Market.tsx",283]]
+    },
+    playbook: {
+      title:"打法推荐", entry:"/playbook",
+      lead:"用产品约束和同类市场数据，形成可以审阅的站内推广方案。",
+      flow:[
+        ["start","填产品、站点与售价","输入关键词或 ASIN，售价必填，可补成本。"],
+        ["work","结合市场数据生成策略","覆盖定价利润、SEO、广告、促销、分周安排、预算和风险阈值。"],
+        ["decision","预算和节奏可接受吗？","运营负责人结合利润、库存和目标确认预算与推广周期。",[
+          ["输入或依据不足","补售价、成本或市场证据，再生成方案。"]]],
+        ["result","保存或导出方案","保存历史，并可导出方案及支持的投放 CSV。线上投放走独立执行入口。"]
+      ],
+      links:[["广告运营执行路径","advertising/tickets"]],
+      sources:[["参数和生成入口","../server/app/routers/playbook.py",338],["策略产物结构","../server/app/services/playbook_synthesis_service.py",100]]
+    },
+    listing: {
+      title:"Listing 工作台", entry:"/listing",
+      lead:"从一份可信产品资料走到可交付的文案、主图和 A+ 素材。",
+      flow:[
+        ["start","建项目并准备原始资料","选或填 ASIN，采集或上传产品原图，确认结构、规格及可宣称卖点。"],
+        ["work","生成文案与视觉方案","参考竞品和产品资料，做标题、五点、描述、主图及 A+ 策划，后台渲染并保留版本。"],
+        ["decision","机审及人工确认通过吗？","核对单图和整套图，检查产品真值、图中文字和品牌要求。",[
+          ["图有问题","返回对应节点返工或选历史版本。"],["未完成人工核对","套图交付标记为草稿。"]]],
+        ["result","导出交付物","按入口获取文案、单图、PSD 或套图 ZIP，供后续上架或视觉审核。"]
+      ],
+      links:[["多站点图片翻译","image-translate"]],
+      sources:[["生成与审查设计","listing-visual-studio.md",20],["视觉工作流","../client/src/pages/workbench/listing/VisualStep.tsx",202],["导出与草稿标记","../client/src/pages/workbench/listing/DeliveryStep.tsx",50]]
+    },
+    "image-translate": {
+      title:"图片翻译", entry:"/image-translate",
+      lead:"把已确认的商品素材翻译成目标站点语言，逐张验收。",
+      flow:[
+        ["start","选原图和目标站点","从工作区选择图片或上传，指定一个或多个目标语言。"],
+        ["decision","图片模型配置可用吗？","通过 APIMart 图像配置校验后提交，每张原图单独请求，服务端并行处理语言。",[
+          ["缺少配置或该语种失败","缺配置时前往设置，单图或单语种失败独立显示。"]]],
+        ["work","人工检查翻译和外观","核对语意、数字单位、版式和商品外观，必要时对失败项单独重试。"],
+        ["result","拿到各站点素材","返回成功结果，按入口保存回工作区或下载，继续上架审核。"]
+      ],
+      sources:[["图片选择与批量提交","../client/src/pages/workbench/ImageTranslate.tsx",141],["并发、结果与文件保存","../server/app/routers/image_translate.py",428]]
+    },
+    tools: {
+      title:"分析工具", entry:"/tools",
+      lead:"用专项分析定位问题，减少靠单一指标猜原因。",
+      flow:[
+        ["start","选择专项和主体","可选 ASIN 深度审计、关键词竞争、竞品或流量、评论、Listing 改写和广告审计等。"],
+        ["work","按类型提交数据或报表","站点和 ASIN、关键词或报表由专项定义。长任务保存任务状态并轮询。"],
+        ["decision","结果足以支持运营判断吗？","回查指标、原始数据和结论，按需切到任务台深挖。",[
+          ["缺数据或任务失败","修正输入或补来源，再运行。"]]],
+        ["result","形成专项结论和后续动作","从结果或历史回查。广告报表离线审计交付证据和调整方案。"]
+      ],
+      links:[["离线广告报表审计","advertising/offline"],["继续用任务台深挖","console"]],
+      sources:[["专项列表和任务管理","../client/src/pages/workbench/Tools.tsx",38],["专项分析路由","../server/app/routers/deep_analysis.py",174]]
+    },
+    brain: {
+      title:"知识库", entry:"/brain?tab=governance",
+      lead:"把经验和事实固化到 IvyeaAgent，让后续调研和运营决策可查证。",
+      flow:[
+        ["start","检索旧资料或新增来源","找知识卡、上传或编辑文本，官方来源的巡查可发现变化。"],
+        ["work","比较变化和资料可信度","治理中心列出时效、冲突和差异，整理候选修订。"],
+        ["decision","候选变化应发布吗？","管理员先审核差异，必要时编辑草案，再确认发布。",[
+          ["拒绝或发现冲突","保留判断记录，待复核后再处理。"]]],
+        ["result","更新可引用知识","发布知识卡并留审计。后续任务按资料来源、版本和时效回查。"]
+      ],
+      sources:[["检索和治理入口","../client/src/pages/workbench/Brain.tsx",65],["审核、草案和发布","../client/src/pages/workbench/KnowledgeGovernance.tsx",282],["知识库使用说明","USAGE.md",248]]
+    },
+    terminal: {
+      title:"服务器终端", entry:"/terminal",
+      lead:"为获授权的维护人员提供浏览器终端和可恢复的会话。",
+      flow:[
+        ["start","通过权限检查","选择现有终端或新建会话。"],
+        ["work","接入服务器 PTY","鉴权 WebSocket 传递输入和输出，会话历史供回看。"],
+        ["decision","是短时断线还是主动结束？","短时断线走重连，主动关闭走会话结束路径。",[
+          ["连接或权限失败","显示错误并核对权限、服务端会话状态。"]]],
+        ["result","恢复工作或结束会话","从历史找回输出，操作结果由维护人员核对。"]
+      ],
+      sources:[["终端 WebSocket","../server/app/routers/terminal.py",379],["终端会话和生命周期","../client/src/pages/workbench/Terminal.tsx",198]]
+    },
+    servmon: {
+      title:"服务器监控", entry:"/servmon",
+      lead:"判断异常来自主机资源、服务、进程还是模型用量。",
+      flow:[
+        ["start","管理员打开监控","读取主机指标、服务、日志、进程与模型用量。"],
+        ["work","定位异常范围","按资源和组件聚焦，看当前状态与近段时间的变化。"],
+        ["decision","当前系统支持相关操作吗？","在 API 规则和操作系统允许的范围内选择维护动作。",[
+          ["Windows 无 systemd","展示可用指标，系统级服务控制受限。"],["权限或系统拒绝","保留错误，回查日志。"]]],
+        ["result","核对维护前后状态","继续轮询，确认目标服务或进程的读数变化。"]
+      ],
+      sources:[["监控页面和轮询","../client/src/pages/workbench/ServerMonitor.tsx",86],["进程与服务接口","../server/app/routers/monitor.py",546]]
+    },
+    agents: {
+      title:"外部智能体", entry:"/agents",
+      lead:"在同一工作台使用已安装的外部 CLI，并继续项目和会话。",
+      flow:[
+        ["start","探测可用 CLI","授权用户选择项目、运行器和会话，例如 Claude Code 或 Codex。"],
+        ["decision","CLI 和项目是否就绪？","可用时建立会话，按各运行器和当前会话设置控制工具。",[
+          ["未安装或不可用","页面显示不可用，修复环境后可重新探测。"]]],
+        ["work","观察命令流和文件变化","通过后端流式执行，视运行器能力访问项目文件及分支。"],
+        ["result","继续历史或交付结果","恢复历史会话，查看输出和相关文件。"]
+      ],
+      sources:[["运行器选择","../client/src/pages/workbench/Agents.tsx",29],["CLI 探测与会话管理","../server/app/routers/agent_hub.py",53]]
+    },
+    settings: {
+      title:"系统配置", entry:"账户菜单 → 系统配置",
+      lead:"给业务板块接好模型、数据源、运行组件与通知通道。",
+      flow:[
+        ["start","管理员填写项目依赖","选择 AI 提供方和模型，按需要配置领星、市场数据源、飞书及本机组件。"],
+        ["work","测试连接并保存","支持按项测试、健康检查和运行时保存，关联设置可触发相应同步。"],
+        ["decision","连接与权限是否满足用途？","分别核验只读取数、写权限和通知的可用性。",[
+          ["连接失败或未配置","看自检结果，修好配置再进入业务板块。"]]],
+        ["result","确认依赖处于可用状态","回到对应板块验证读取。线上写入还要经过该板块的专用控制。"]
+      ],
+      links:[["广告写入控制","advertising/tickets"],["用户与权限","users"]],
+      sources:[["设置接口和测试入口","../server/app/routers/hub_settings.py",58],["运行时与启动配置","CONFIG.md"]]
+    },
+    users: {
+      title:"用户管理", entry:"系统配置 → 用户与权限",
+      lead:"让团队成员按岗位得到相应入口和后端权限。",
+      flow:[
+        ["start","用户注册","新用户提交账号资料后进入待管理员处理状态。"],
+        ["work","管理员检查并分配模块","按岗位启用或停用用户，设置可访问的模块。"],
+        ["decision","对象是否启用且拥有权限？","前端按权限显示导航，后端独立检查角色及模块授权。",[
+          ["未启用或缺权限","登录或接口返回拒绝，管理员可按实际职责调整。"]]],
+        ["result","用户进入获授权的流程","例如只使用任务台，管理员处理店铺经营数据和需要管理员身份的网页工单。"]
+      ],
+      sources:[["注册和管理 API","../server/app/routers/auth.py",120],["后端模块授权","../server/app/core/security.py",173],["管理界面","../client/src/pages/workbench/Users.tsx",50]]
+    }
+  };
+
+  const adCharts = [
+    {
+      id:"overview", title:"广告总览",
+      lead:"先确认问题和数据，再按动作来源找到正确的审批、写入和后续核对入口。",
+      flow:[
+        ["start","选店铺、站点、目标和观察窗口","看板发现预算、转化或成本异常。已有报表也可以从离线审计进入。"],
+        ["work","定位并形成候选","用线上规则查搜索词、关键词和活动。用 AI 活动分析整理预算或启停建议。任务台和巡检各自可以生成候选。"],
+        ["decision","候选来自哪个入口？","我的店铺里的看板与优化建议进入领星网页工单。",[
+          ["任务台或飞书","原生 Agent 广告动作使用 Agent 审批与写开关。任务台调用 Ops 板块工具时也可以进入网页工单。"],
+          ["离线广告审计","产出报表证据和调整清单，由运营选择后续动作。"]]],
+        ["work","经对应权限与护栏执行","核对改动目标、原值、拟改值和理由，通过必要的复核、批准和写开关后提交。"],
+        ["result","回到原入口核对结果","查看工单记录、Agent 审计号或飞书卡片。随后到数据源核对新值与后续表现。"]
+      ],
+      notes:[
+        "本机 v1.13.13 已核对登录与板块入口。领星凭证未配置，数据和写开关关闭，广告看板返回领星集成未启用。本页的线上执行和飞书路径依据源码，店铺真实指标、外部写回和回读效果没有以本机订单或投放数据验收。",
+        "术语中，活动指 Campaign，SID 是领星店铺标识，SP、SB、SD 分别指商品推广、品牌推广、展示型推广。线上广告看板和规则优化主要使用 SP。"
+      ],
+      links:[["看数据从哪来","advertising/board"],["定位误差与复盘设计","advertising/follow-up"]],
+      sources:[["当前广告入口","../client/src/pages/workbench/Home.tsx",228],["广告看板和工单 API","../server/app/routers/cockpit.py",52],["领星使用文档","lingxing-erp-guide.md",37]]
+    },
+    {
+      id:"board", title:"看板取数",
+      lead:"从经营信号追到活动层，先核对窗口、币种和数据覆盖，再看告警。",
+      flow:[
+        ["start","选择广告账户、SID 和 N 天","我的店铺 → 广告 → 看板。数据范围按所选广告店铺和窗口。"],
+        ["decision","领星连接和读开关可用吗？","对启用广告的店铺读取 SP 活动配置及广告日报。",[
+          ["凭证未配置或总开关关闭","显示集成状态，无法读取报表。"],["店铺未开广告","从拉取范围排除该店。"]]],
+        ["work","分别拉今日、历史和对比期","按 UTC 日期取最近 N 个完整日及上一段等长区间。今日累计花费单列用于预算。历史缓存约 7 天、今日约 5 分钟，可刷新或配置预热。"],
+        ["work","按店铺和活动计算指标","累计曝光、点击、订单、广告销售额和花费。活动有可用利润依据时再计算目标 ACoS，可按需下钻小时走势。"],
+        ["decision","是否命中异常或放量信号？","预算耗尽或使用率达到 95% 且效率达标时提示提预算。高花费无销售或 ACoS 超目标 1.5 倍时可提示降预算。",[
+          ["曝光归零或 CPC 上升至少 30%","提示调查。比较基线是上一等长区间，选择 1 天时才是前一天。"],
+          ["缺日、跨币种或毛利未知","检查日期和数据覆盖，分店按本币读。跨币种合计及据此计算的效率指标仅作提示。"]]],
+        ["result","读取活动证据","按告警进入活动详情，需要调整时通过独立动作入口生成候选或工单。"]
+      ],
+      table:{
+        title:"广告效率指标",
+        columns:["指标","计算口径","判断用途"],
+        rows:[
+          ["ACoS","花费 ÷ 广告归因销售额","判断广告成本占比，按目标和毛利对照"],
+          ["ROAS","广告归因销售额 ÷ 花费","看每单位花费产生的广告销售额"],
+          ["CTR","点击 ÷ 曝光","看投放能否吸引点击"],
+          ["CVR","广告订单 ÷ 点击","看点击后的转化"],
+          ["CPC","花费 ÷ 点击","看平均点击成本"],
+          ["预算使用率","今日累计花费 ÷ 活动日预算","看今日消耗进度，与完整日趋势分开"]
+        ]
+      },
+      notes:[
+        "分母为零时相应比率无值。日报拉取异常也可能返回空，当前看板缺少逐店逐日的覆盖证明。打开看板时看到的空白需要区分无投放和取数缺口。",
+        "看板与规则优化的缺毛利处理不同。看板可显示目标未知，规则优化可能暂用 30%。"
+      ],
+      sources:[["日报、缓存及口径","../server/app/services/ads_board_service.py",39],["异常规则","../server/app/services/ads_board_service.py",202],["对比区间","../server/app/services/ads_board_service.py",378],["可选预热","../server/app/services/cockpit_sync.py",80],["币种提示","../client/src/pages/workbench/home/AdsBoard.tsx",220]]
+    },
+    {
+      id:"rules", title:"规则优化",
+      lead:"规则引擎用相对成熟的 SP 数据筛选候选，供运营核对和挑选。",
+      flow:[
+        ["start","选择店铺并运行规则分析","后台任务读取搜索词、关键词和活动日报，并取当前竞价、预算及 ASIN 毛利样本。默认分析 30 天，排除最近 2 个完整 UTC 日。"],
+        ["work","确定活动的目标 ACoS","手填 ACoS 优先，其次手填毛利、活动 ASIN 样本毛利、店铺样本毛利。默认按毛利乘 0.7 形成目标。"],
+        ["decision","样本和规则是否支持调整？","按匹配对象计算转化、成本与当前值，应用下表规则并保留依据。",[
+          ["取数失败、样本不足或近期已调整","异常日期可能被跳过。结合覆盖与冷却记录核对后，补数据或继续观察。"],
+          ["缺毛利","规则分析可能暂用 30% 目标。运营应核实是否适合该店铺或活动。"]]],
+        ["work","人工挑选候选和目标","核对当前值、货币、拟改幅度、归因窗口及同 ASIN 的其他投放。收割需要补选目标精准活动和广告组。"],
+        ["result","将选中动作交给工单","保留候选证据和历史，并由工单另行检查范围、幅度与权限。"]
+      ],
+      table:{
+        title:"规则候选的默认触发条件",
+        columns:["候选动作","默认判断","复核看点"],
+        rows:[
+          ["否定精准搜索词","至少 15 次点击且零单","词与产品是否相关，归因是否成熟"],
+          ["收割成精准词","至少 3 单、有 ACoS，如有盈亏线则不高于盈亏线","选目标精准活动及组，再决定原活动如何处理"],
+          ["降竞价","至少 15 次点击，高于目标 ACoS 或零单，且能取得当前竞价","高 ACoS 时按每点击销售额和步长计算，候选降幅可能超过步长，工单另有校验"],
+          ["加竞价","至少 15 次点击、至少 3 单，ACoS ≤ 0.8 × 目标，且有当前竞价","受每点击销售额 × 目标及单步幅度限制"],
+          ["加预算","日均消耗 ≥ 日预算的 85%，且 ACoS 达标","确认当前瓶颈在预算且足以承接新增流量"]
+        ]
+      },
+      notes:[
+        "阈值可配置。规则引擎与看板的提预算阈值、时间窗口和用途不同。",
+        "规则消费者逐日拉取部分报表时有条数上限，当前无逐日覆盖验收。规则证据导出有金额字段标记 USD 的实现，跨站点须核对实际币种。"
+      ],
+      links:[["接着看网页工单","advertising/tickets"]],
+      sources:[["取数窗口和参数","../server/app/services/lingxing_optimizer.py",47],["目标来源和候选计算","../server/app/services/lingxing_optimizer.py",220],["搜索词逻辑","../server/app/services/lingxing_optimizer.py",283],["竞价逻辑","../server/app/services/lingxing_optimizer.py",312],["预算逻辑","../server/app/services/lingxing_optimizer.py",348],["证据导出","../server/app/services/lingxing_findings.py",39]]
+    },
+    {
+      id:"ai", title:"AI 活动分析",
+      lead:"把一批 SP 活动整理成活动级方案，减少逐个查看的时间。",
+      flow:[
+        ["start","手动运行或开启周度分析","设定窗口、活动上限和改动幅度，默认近 7 天、按花费取最多 40 个活动。"],
+        ["work","聚合数据并生成建议","模型得到活动花费、销售、订单、当前预算等聚合数据及限制。可建议增减预算、暂停、启用或保持。"],
+        ["decision","输出是否可解析并符合幅度要求？","保存解析有效的分析，标记超幅建议，并按配置选择是否通知飞书。",[
+          ["模型不可用或输出无法解析","显示失败信息，修配置或重新运行。"],["超幅或判断依据不足","人工重新估算并核查原活动。"]]],
+        ["result","人工选建议并创建工单","保留分析历史，符合条件的非保持项可勾选进入工单。周度运行的产物是建议记录。"]
+      ],
+      notes:["可编辑的优化方法论已用于网页工单的 LLM 复核。当前活动分析提示词从聚合指标、窗口和幅度限制构建。"],
+      links:[["网页工单","advertising/tickets"],["飞书巡检的独立路径","advertising/patrol"]],
+      sources:[["活动聚合和提示词","../server/app/services/lingxing_automation.py",93],["输出解析与定时运行","../server/app/services/lingxing_automation.py",197],["工单复核注入方法论","../server/app/services/lingxing_operate.py",389]]
+    },
+    {
+      id:"tickets", title:"网页工单与执行",
+      lead:"管理员在我的店铺处理会改动线上投放的预算、竞价、启停和投放词操作。",
+      flow:[
+        ["start","看板、建议或人工手填建单","保存对象、原值、目标值、意图和依据，工单进入复核中。建单阶段可尽力补读现值。"],
+        ["decision","确定性护栏通过吗？","检查店铺白名单、类型、匹配方式、幅度、竞价区间、状态和同目标冷却期。",[
+          ["白名单为空或规则未通过","工单被拦截，查看逐项原因。"],["现值读取失败","某些路径回退到已有记录值，确认前应核对新现值。"]]],
+        ["decision","复核通过吗？","默认要求三方模型独立通过且最高风险分 ≤ 0.5。结果满足才进入待确认。",[
+          ["复核失败或模型不可用","保留拒绝或异常结果，不进入执行。"],
+          ["小幅止血快车道已启用","仅在人工档且满足动作方向和幅度时跳过模型，仍需护栏和人工确认。"]]],
+        ["decision","有权确认且写窗口有效吗？","逐项核对工单状态、写开关、有效期、权限档位与护栏。也可先查看 dry-run 请求内容。",[
+          ["驳回、写开关关闭或过期","不发送请求。"],["默认人工档走批量确认","当前批量标记与单条接受条件不匹配，可能被拒。"]]],
+        ["work","记录写前快照并调用领星","网关再次检查总开关和操作许可。真写请求按实际操作发送并记录审计。"],
+        ["result","保存返回结果，按权限回滚","领星 API 返回成功即记录已执行。支持回滚的动作使用快照或返回的对象 ID。",[
+          ["写请求失败","记录失败并关闭写开关，通知取决于 webhook 配置。"],["新增投放词","需到领星处理暂停或归档。否定词归档依赖返回 targetId。"]]]
+      ],
+      notes:[
+        "当前默认写窗口 120 分钟、冷却 7 天、工单改动幅度上限 20%。小幅止血快车道默认关闭，启用时默认上限 15%。",
+        "当前执行前护栏按工单意图复检，之后获取的快照用于回滚。代码没有基于新快照重算全部幅度。网页确认后可强刷看板，逐目标回读和 Amazon 端生效仍需另行核验。"
+      ],
+      links:[["核对执行与复盘方案","advertising/follow-up"]],
+      sources:[["护栏","../server/app/services/lingxing_operate.py",241],["模型复核与快车道","../server/app/services/lingxing_operate.py",421],["建单和补读","../server/app/services/lingxing_operate.py",530],["批量、确认、快照、写入和回滚","../server/app/services/lingxing_operate.py",791],["网关和审计","../server/app/services/lingxing_service.py",570],["确认后刷新看板","../client/src/pages/workbench/home/AdsBoard.tsx",390]]
+    },
+    {
+      id:"agent", title:"任务台广告动作",
+      lead:"会话里的批准决定工具能否继续。动作最终走哪条链，取决于实际调用的工具。",
+      flow:[
+        ["start","在任务台指定店铺和目标","例如检查高消耗低转化的投放对象。Agent 取证并给出候选。"],
+        ["decision","会话允许调用该工具吗？","远程确认档由发起人处理会话卡或待审批。本轮自动授权档按该会话设置放行。",[
+          ["默认只读、用户拒绝或过期","没有授权的写调用不继续。Agent 远程审批约 10 分钟超时。"]]],
+        ["decision","使用哪种工具？","Agent 原生广告执行使用它自己的写开关和审计，筛掉被拦截、无法转成写入意图的候选。",[
+          ["Ops 板块工具","转成网页工单。会话许可之后仍需网页工单的复核与写控制。"],
+          ["收割建议或影子模式","收割只给建议。影子模式仅记台账，原生写开关关闭时可预览。"]]],
+        ["result","回到对应记录核对","Agent 原生写入记录审计号，结果在会话展示。Ops 工单从我的店铺查看状态。"]
+      ],
+      notes:["Ops 板块工具在自主档会尝试立即确认，但建单返回时可能还在后台复核，确认函数只接受待确认状态。当前应检查工单实际状态。"],
+      links:[["查看待审批机制","approvals"],["网页工单与执行","advertising/tickets"]],
+      sources:[["会话批准接口","../server/app/routers/ivyea_agent.py",697],["Ops 板块工具","../server/app/services/ivyea_ops_tools.py",646],["Agent 原生广告执行","../../ivyea-agent/ivyea_agent/agent_tools.py",445],["写开关、预览与审计","../../ivyea-agent/ivyea_agent/lingxing_write.py",170]]
+    },
+    {
+      id:"patrol", title:"飞书店铺巡检",
+      lead:"定时发现店铺和广告异常。普通告警给运营看，具有可执行意图的发现才生成审批卡。",
+      flow:[
+        ["start","配置店铺、数据源、巡检档位和飞书","启用 L1/L2/L3 或早报。使用已配置的 Amazon 官方数据源，满足条件时由领星兜底。"],
+        ["work","按检查档位取快照、小时或日数据","比较本轮与历史告警状态。L3 可调用 IvyeaAgent 自己的广告优化器生成发现。"],
+        ["decision","异常是否应该推送？","新增异常推送，持续异常合并或静默，恢复另报，连续数据缺口再提示。",[
+          ["普通告警","发提醒并说明证据，不生成审批动作。"],
+          ["发现带可执行意图","创建持久审批项，默认有效 24 小时。"]]],
+        ["decision","飞书批准有效且仍可执行吗？","检查操作者和会话白名单、回调去重、有效期和待审批状态，再校验幅度和 Agent 写开关。",[
+          ["拒绝、过期或重复回调","跳过执行并更新卡片状态。"],
+          ["已批准但 Agent 写开关关闭","保留已批准待执行，开启后才可重试。"]]],
+        ["result","执行、记审计并回填卡片","记录写前快照和审计号。写失败记录原因并熔断。可逆且有审计号的动作才支持回滚。"]
+      ],
+      notes:["这是 IvyeaAgent 的店铺巡检。工作台的通用定时任务与我的店铺的周度 AI 分析各有自己的调度和产物。"],
+      links:[["通用定时任务","schedules"],["回读与复盘方案","advertising/follow-up"]],
+      sources:[["飞书与巡检配置","../client/src/pages/workbench/HubSettings.tsx",1404],["数据源优先级","../../ivyea-agent/ivyea_agent/datasources/__init__.py",9],["巡检规则","../../ivyea-agent/ivyea_agent/store_health.py",1021],["告警推送与审批项","../../ivyea-agent/ivyea_agent/patrol_push.py",17],["回调白名单与去重","../../ivyea-agent/ivyea_agent/feishu_relay/handlers.py",43],["批准后执行","../../ivyea-agent/ivyea_agent/approval_flow.py",101]]
+    },
+    {
+      id:"offline", title:"离线报表审计",
+      lead:"已有搜索词报表时，可单独分析并保留对原始证据的追溯路径。",
+      flow:[
+        ["start","上传广告报表并输入目标","分析工具 → 广告审计。上传 SP、SB、SD 的 CSV 或 XLSX，填写 ASIN、目标、预算与守护词等。"],
+        ["decision","报表主体和口径明确吗？","合并同一商品的多份报告时填写目标 ASIN。核对站点、日期、币种和广告类型。",[
+          ["主体不清或文件有错","更换文件、补充目标 ASIN 或修正口径后重跑。"]]],
+        ["work","异步运行广告审计技能","按报表分析，输出 Markdown，并视结构化结果提供明细、报告或优化工作簿。"],
+        ["decision","有可查的结构化证据吗？","按广告对象追查原文件与行，人工检查建议与报表能否互相印证。",[
+          ["结构化结果缺失","可保留和查看原 Markdown。任务失败时显示失败原因。"]]],
+        ["result","导出报告与调整清单","运营决定是否转成网页工单或其他已有执行入口。"]
+      ],
+      links:[["回到分析工具","tools"]],
+      sources:[["分析工具入口","../client/src/pages/workbench/Tools.tsx",48],["上传和任务执行","../server/app/routers/ad_audit.py",147],["报告和优化工作簿","../server/app/services/ad_audit.py",1222],["文件行回查","../server/app/services/evidence_trace.py",50]]
+    },
+    {
+      id:"follow-up", title:"回读与复盘方案", proposed:true,
+      lead:"优先补齐数据覆盖证明和执行后回读，再用可比数据判断是否扩大使用。此图描述拟议的设计。",
+      flow:[
+        ["start","收集可比基线","为每条动作记录站点、SID、币种、活动／组／目标 ID、数据窗口、缺日、目标和负责人。保留建议来源及审批、工单或审计号。"],
+        ["decision","数据完整且当前值能复核吗？","对照预期店日数及取数状态，按对象核对最新值和拟改值。锁定本次动作和验收条件。",[
+          ["缺日、归因未成熟或现值漂移","留在补数据或重新复核状态，记录查询与复查时间。"]]],
+        ["work","提交后逐目标回读","按同一对象 ID 拉配置并比对期望值，记录 API 返回、回读时间及实测值。Amazon 侧能看到变更时记录独立证据。"],
+        ["decision","配置与外部生效证据齐了吗？","达到相应标准后升级状态，并进入效果观察。",[
+          ["配置不一致或超出重试窗口","标为回读异常，由负责人查状态和失败原因。回滚也单独回读。"],
+          ["配置一致但 Amazon 尚缺凭据","保留配置已回读与 Amazon 待验证两种状态，暂不合并报绿。"]]],
+        ["result","同口径复盘并归档","初始试点使用同店、同币、可比窗口，等待归因成熟后对比花费、广告销售、订单和 ACoS。备注库存、售价、大促等同时变化，记录继续、修正或回滚决定。"]
+      ],
+      table:{
+        title:"拟议的验收状态",
+        columns:["状态","需要的证据","下一步"],
+        rows:[
+          ["已提交","领星响应、工单编号或 Agent 审计号","按执行对象逐项回读"],
+          ["配置回读通过","活动、关键词等配置字段与目标值相符","继续验证 Amazon 侧或注明证据缺口"],
+          ["Amazon 生效已验证","Amazon 端同对象的配置、状态或等价佐证","等待归因数据成熟"],
+          ["效果已复盘","同口径前后窗口、影响因素和人工复盘结论","决定维持、再试或按验证结果回滚"]
+        ]
+      },
+      notesTitle:"设计取舍与示例",
+      notes:[
+        "先做覆盖与逐目标回读，再统一网页和 Agent 的状态映射，最后把结果接到经营分析和知识库。优先用受控、可逆的小幅动作验收，避免把 API 返回、配置一致与实际效果合并。",
+        "示例为假设数据。某 SP 关键词 18 次点击、0 单，运营先核对日报覆盖和归因，再申请将 $1.00 降至 $0.90。领星响应后按 keyword ID 回读 $0.90，保存 Amazon 生效证据，归因窗口成熟后再比较两段数据。",
+        "复盘草案可按操作时间、负责人、目标、改前改后、验证证据和后续决定记录。出价和预算阈值以项目配置及该店实际目标为准。"
+      ],
+      links:[["回看当前工单能力","advertising/tickets"],["经营分析","bi"]],
+      sources:[
+        ["当前工单成功判定","../server/app/services/lingxing_operate.py",850],["当前看板确认后刷新","../client/src/pages/workbench/home/AdsBoard.tsx",390],
+        ["知识库 · AI亚马逊／运营技巧／亚马逊运营每日工作事宜记录表（含9个维度.xlsx，工作表「01)推广日志」，采用目标、周期和复盘记录框架。",null],
+        ["知识库 · Advertise／亚马逊运营-结合数据高效优化老品广告.docx，章节「结合数据高效优化老品广告」，参考同时核对效率和预算是否耗尽。",null],
+        ["知识库 · 运营SOP／运营工作检查表.xlsx，工作表「Sheet1」，参考记录问题、跟进人和处理结果。",null]
+      ]
+    }
+  ];
+
+  const kindLabel = {start:"输入", work:"处理", decision:"判断", result:"产出"};
+  const element = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  const link = (text, href) => {
+    const node = element("a", text);
+    node.href = href;
+    return node;
+  };
+
+  function buildFlow(chart) {
+    const flow = element("ol", "", "flow");
+    flow.setAttribute("aria-label", `${chart.title}流程`);
+    for (const [kind, title, body, outcomes = []] of chart.flow) {
+      const row = element("li");
+      const node = element("div", "", `node ${kind}`);
+      const heading = element("h4");
+      heading.append(element("span", kindLabel[kind], "kind"), document.createTextNode(title));
+      node.append(heading, element("p", body));
+      row.append(node);
+      if (outcomes.length) {
+        const branches = element("div", "", "branches");
+        for (const [condition, result] of outcomes) {
+          const branch = element("div", "", "branch");
+          branch.append(element("strong", condition), element("p", result));
+          branches.append(branch);
+        }
+        row.append(branches);
+      }
+      flow.append(row);
+    }
+    return flow;
+  }
+
+  function buildTable({title, columns, rows}) {
+    const wrapper = element("div", "", "matrix");
+    const table = element("table");
+    table.setAttribute("aria-label", title);
+    const head = table.createTHead().insertRow();
+    for (const label of columns) {
+      const field = element("th", label);
+      field.scope = "col";
+      head.append(field);
+    }
+    const body = table.createTBody();
+    for (const values of rows) {
+      const row = body.insertRow();
+      for (const value of values) row.insertCell().textContent = value;
+    }
+    wrapper.append(table);
+    return wrapper;
+  }
+
+  function addDetail(parent, chart) {
+    if (chart.table) parent.append(buildTable(chart.table));
+    if (chart.notes?.length) {
+      const detail = element("aside", "", "after");
+      const list = element("ul");
+      for (const note of chart.notes) list.append(element("li", note));
+      detail.append(element("h4", chart.notesTitle || "流程边界与使用要点"), list);
+      parent.append(detail);
+    }
+    if (chart.sources?.length) {
+      const details = element("details", "", "sources");
+      const list = element("ul");
+      for (const [caption, path, line] of chart.sources) {
+        const item = element("li");
+        if (path) item.append(link(`${caption} · ${path}${line ? `:${line}` : ""}`, `${path}${line ? `#L${line}` : ""}`));
+        else item.textContent = caption;
+        list.append(item);
+      }
+      details.append(element("summary", "查看源码与参考资料"), list);
+      parent.append(details);
+    }
+    if (chart.links?.length) {
+      const jump = element("div", "", "jump");
+      for (const [caption, target] of chart.links) jump.append(link(caption, `#${target}`));
+      parent.append(jump);
+    }
+  }
+
+  function makeView(id, board) {
+    const view = element("section", "", "view");
+    view.id = id;
+    view.hidden = true;
+    const head = element("div", "", "section-head");
+    const title = element("h2", board.title);
+    title.tabIndex = -1;
+    head.append(title);
+    if (board.entry) head.append(element("code", board.entry));
+    view.append(head, element("p", board.lead, "lead"));
+    if (board.flow) {
+      view.append(buildFlow(board));
+      addDetail(view, board);
+    }
+    if (id === "advertising") {
+      const menu = element("div", "", "subnav");
+      menu.setAttribute("aria-label", "广告专题流程");
+      for (const chart of adCharts) {
+        const button = element("button", chart.title);
+        button.type = "button";
+        button.dataset.chart = chart.id;
+        button.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-controls", `chart-${chart.id}`);
+        button.addEventListener("click", () => {
+          location.hash = `advertising/${chart.id}`;
+        });
+        menu.append(button);
+      }
+      view.append(menu);
+      for (const chart of adCharts) {
+        const subview = element("section", "", "subview");
+        subview.id = `chart-${chart.id}`;
+        subview.hidden = true;
+        const heading = element("div", "", "chart-head");
+        const chartTitle = element("h3", chart.title);
+        chartTitle.tabIndex = -1;
+        heading.append(chartTitle, element("span", chart.proposed ? "设计方案" : "当前实现", `label${chart.proposed ? " proposed" : ""}`));
+        subview.append(heading, element("p", chart.lead, "chart-note"), buildFlow(chart));
+        addDetail(subview, chart);
+        view.append(subview);
+      }
+    }
+    return view;
+  }
+
+  const navigation = document.getElementById("navigation");
+  const views = document.getElementById("views");
+  for (const [group, ids] of groups) {
+    navigation.append(element("h2", group));
+    for (const id of ids) {
+      const board = boards[id];
+      const item = link(board.title, `#${id}`);
+      if (id === "advertising") item.className = "priority";
+      navigation.append(item);
+      views.append(makeView(id, board));
+    }
+  }
+
+  let previousView;
+  function showLocation() {
+    const [requested, child] = location.hash.slice(1).split("/");
+    const id = Object.hasOwn(boards, requested) ? requested : "advertising";
+    const chart = adCharts.find(item => item.id === child) || adCharts[0];
+    for (const view of views.children) view.hidden = view.id !== id;
+    for (const item of navigation.querySelectorAll("a")) {
+      if (item.hash === `#${id}`) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+    }
+    for (const button of views.querySelectorAll("button[data-chart]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.chart === chart.id));
+      document.getElementById(button.getAttribute("aria-controls")).hidden = button.dataset.chart !== chart.id;
+    }
+    const view = document.getElementById(id);
+    if (previousView && previousView !== id) {
+      view.scrollIntoView({block:"start"});
+      view.querySelector("h2").focus({preventScroll:true});
+    } else if (previousView && id === "advertising") {
+      view.scrollIntoView({block:"start"});
+      if (!document.activeElement?.matches("button[data-chart]")) {
+        document.querySelector(`#chart-${chart.id} h3`).focus({preventScroll:true});
+      }
+    }
+    previousView = id;
+  }
+  addEventListener("hashchange", showLocation);
+  showLocation();
+  </script>
+</body>
+</html>

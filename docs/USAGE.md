@@ -4,6 +4,8 @@
 安装与部署见 [`INSTALL.md`](INSTALL.md)，配置项参考见 [`CONFIG.md`](CONFIG.md)，
 外部集成见 [`INTEGRATIONS.md`](INTEGRATIONS.md)。
 
+按业务流程浏览各板块及广告运营专题，见[运营流程图谱](operations-flow-map.html)。
+
 > **标注说明**：带 🔒 的板块默认仅管理员可见，可在「用户管理」按板块授权给普通用户。
 
 ---
