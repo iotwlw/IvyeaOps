@@ -41,7 +41,6 @@ logger = logging.getLogger("ivyea.services.lingxing_service")
 # --- MCP protocol constants -------------------------------------------------
 _PROTOCOL_VERSION = "2025-06-18"
 _CLIENT_INFO = {"name": "ivyea-ops-lingxing-gateway", "version": "0.1.0"}
-_REQUEST_TIMEOUT_S = 60.0
 _RATE_MIN_INTERVAL_S = 1.05  # >= 1/s with a small safety margin
 
 
@@ -419,8 +418,16 @@ class _McpSession:
         self._server_proto: Optional[str] = None
 
     async def __aenter__(self) -> "_McpSession":
-        self._client = httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_S)
-        await self._initialize()
+        try:
+            self._client = _openapi.http_client()
+        except _openapi.LingXingProxyError as e:
+            raise LingXingError(str(e)) from e
+        try:
+            await self._initialize()
+        except BaseException:
+            # 握手被代理拒绝或超时时，__aexit__ 不会自动执行。
+            await self._client.aclose()
+            raise
         return self
 
     async def __aexit__(self, *exc) -> None:
@@ -448,7 +455,7 @@ class _McpSession:
             return await self._client.post(self._url, headers=self._req_headers(),
                                            content=json.dumps(body, ensure_ascii=False))
         except httpx.HTTPError as e:
-            raise LingXingError(f"领星 MCP 连接失败: {e}") from e
+            raise LingXingError(f"领星 MCP 连接失败（{type(e).__name__}），请检查网络和代理。") from e
 
     async def _rpc(self, method: str, params: Optional[Dict[str, Any]] = None) -> Any:
         body = {"jsonrpc": "2.0", "id": uuid.uuid4().hex, "method": method}

@@ -31,6 +31,8 @@ import httpx
 from cryptography.hazmat.primitives import padding as _pad
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from app.core import hub_settings
+
 
 logger = logging.getLogger("ivyea.services.lingxing_openapi")
 
@@ -42,6 +44,30 @@ _TOKEN_SKEW_S = 120  # refresh this many seconds before actual expiry
 
 class LingXingOpenAPIError(RuntimeError):
     pass
+
+
+class LingXingProxyError(LingXingOpenAPIError):
+    pass
+
+
+def http_client() -> httpx.AsyncClient:
+    """领星专用出口。显式代理不能被系统代理或 NO_PROXY 覆盖。"""
+    # get() 会把解密失败的空串当成未配置，这里必须保留二者区别。
+    try:
+        proxy = hub_settings.load(strict=True)["lingxing_proxy_secret"]
+    except (OSError, ValueError):
+        raise LingXingProxyError("无法读取领星代理配置，已停止请求。") from None
+    if proxy is None:
+        return httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_S)
+    try:
+        url = httpx.URL(proxy)
+        if (url.scheme not in ("http", "https") or not url.host or url.path != "/"
+                or url.query or url.fragment or (url.port is not None and not 1 <= url.port <= 65535)):
+            raise ValueError
+        return httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_S, proxy=proxy, trust_env=False)
+    except (httpx.InvalidURL, TypeError, ValueError):
+        # 地址中可能带认证信息，不能把解析异常写入日志、审计或通知。
+        raise LingXingProxyError("领星专用代理配置无效或无法解密，已停止请求，请重新配置代理。") from None
 
 
 # --- read/write route classification ----------------------------------------
@@ -229,14 +255,14 @@ def _token_lock(acct: "_accts.Account") -> asyncio.Lock:
 
 async def _fetch_token(client: httpx.AsyncClient, acct: "Optional[_accts.Account]" = None) -> Dict[str, Any]:
     r = await client.post(f"{_host(acct)}{_TOKEN_PATH_GET}",
-                          params={"appId": _appid(acct), "appSecret": _secret(acct)})
+                          files={"appId": (None, _appid(acct)), "appSecret": (None, _secret(acct))})
     return _unwrap_token(r)
 
 
 async def _refresh_token(client: httpx.AsyncClient, refresh_token: str,
                          acct: "Optional[_accts.Account]" = None) -> Dict[str, Any]:
     r = await client.post(f"{_host(acct)}{_TOKEN_PATH_REFRESH}",
-                          params={"appId": _appid(acct), "refreshToken": refresh_token})
+                          files={"appId": (None, _appid(acct)), "refreshToken": (None, refresh_token)})
     return _unwrap_token(r)
 
 
@@ -369,8 +395,10 @@ async def check_connection(acct: "Optional[_accts.Account]" = None) -> Dict[str,
         if not a.configured:
             continue
         try:
-            async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_S, verify=True) as client:
+            async with http_client() as client:
                 await _ensure_token(client, a)
+        except LingXingProxyError as e:
+            _mark_connection(False, str(e), a)
         except LingXingOpenAPIError:
             pass   # _ensure_token 已经记过了
         except Exception as e:   # 网络层异常：记下来，不往外抛（这是个后台探测）
@@ -390,8 +418,9 @@ async def _ensure_token(client: httpx.AsyncClient, acct: "Optional[_accts.Accoun
         _mark_connection(False, str(e), a)
         raise
     except httpx.HTTPError as e:
-        _mark_connection(False, f"{type(e).__name__}: {e}", a)
-        raise
+        error = f"领星令牌请求失败（{type(e).__name__}），请检查网络和代理。"
+        _mark_connection(False, error, a)
+        raise LingXingOpenAPIError(error) from e
     _mark_connection(True, "", a)
     return token
 
@@ -426,7 +455,7 @@ async def call(route: str, params: Optional[Dict[str, Any]] = None, *,
     a = _acct(acct)
     params = dict(params or {})
     method = method.upper()
-    async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_S, verify=True) as client:
+    async with http_client() as client:
         access_token = await _ensure_token(client, a)
         common = {"access_token": access_token, "timestamp": int(time.time()),
                   "app_key": a.appid}
@@ -446,7 +475,7 @@ async def call(route: str, params: Optional[Dict[str, Any]] = None, *,
             else:
                 r = await client.request(method, url, params=query, content=body, headers=headers)
         except httpx.HTTPError as e:
-            raise LingXingOpenAPIError(f"领星 OpenAPI 连接失败: {e}") from e
+            raise LingXingOpenAPIError(f"领星 OpenAPI 连接失败（{type(e).__name__}），请检查网络和代理。") from e
     if r.status_code >= 400:
         raise LingXingOpenAPIError(f"领星 OpenAPI HTTP {r.status_code}: {r.text[:300]}")
     try:
@@ -468,7 +497,7 @@ async def verify(acct: "Optional[_accts.Account]" = None) -> Dict[str, Any]:
     a = _acct(acct)
     if not a.configured:
         raise LingXingOpenAPIError("未配置领星 OpenAPI 凭证")
-    async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_S) as client:
+    async with http_client() as client:
         token = await _ensure_token(client, a)
     # A canonical, side-effect-free read: Amazon seller (store) list.
     res = await call("/erp/sc/data/seller/lists", {}, method="GET", acct=a)

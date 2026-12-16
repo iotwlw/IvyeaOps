@@ -114,6 +114,9 @@ _DEFAULTS: Dict[str, Any] = {
     "lingxing_openapi_host": "https://openapi.lingxing.com",
     "lingxing_openapi_appid": "",
     "lingxing_openapi_secret": "",
+    # OpenAPI 和 MCP 共用的专用代理，地址可能含账号密码，按凭据加密。
+    # 只有 None 沿用系统网络。解密失败得到的空串必须阻止请求。
+    "lingxing_proxy_secret": None,
     # 额外的领星账号（多家公司 / 多个品牌，见 services/store_accounts）。JSON 数组，
     # 其中 secret 字段由 store_accounts 自己加密（这个键名不命中 secret 关键词）。
     # 默认空 = 老装机升级后只有主账号，行为一字不变。
@@ -338,13 +341,15 @@ def _path() -> Path:
     return settings.data_dir / "hub_settings.json"
 
 
-def _read_file() -> Dict[str, Any]:
+def _read_file(*, strict: bool = False) -> Dict[str, Any]:
     p = _path()
-    if not p.is_file():
-        return {}
     try:
         raw = json.loads(p.read_text("utf-8"))
+        if not isinstance(raw, dict):
+            raise ValueError("配置文件不是 JSON 对象")
     except Exception:
+        if strict:
+            raise
         return {}
     # 凭据在盘上是密文（见 core/secrets 的说明）。解密收口在这里，是因为
     # load() 和 get() 都走它 —— 放到上层去解，漏一条路径就是一处明文泄漏。
@@ -353,18 +358,27 @@ def _read_file() -> Dict[str, Any]:
     return _secrets.decrypt_mapping(raw)
 
 
-def load() -> Dict[str, Any]:
-    """Return stored settings merged with defaults for missing keys."""
-    stored = _read_file()
+def load(*, strict: bool = False) -> Dict[str, Any]:
+    """合并默认设置。网络出口等不能退回默认值的场景用 strict 拒绝读取失败。"""
+    stored = _read_file(strict=strict)
     result = dict(_DEFAULTS)
     result.update({k: v for k, v in stored.items() if k in _DEFAULTS})
     return result
 
 
+_LINGXING_WRITE_ONLY = ("lingxing_openapi_secret", "lingxing_mcp_key")
+_SAVED_MASK = "••••••••"
+
+
 def visible() -> Dict[str, Any]:
     """给界面的那份：不含内部标记。"""
     # lingxing_accounts 里是加密后的 AppSecret，界面走 /api/lingxing/accounts 拿脱敏的那份
-    return {k: v for k, v in load().items() if k not in ("models_migrated", "lingxing_accounts")}
+    result = {k: v for k, v in load().items()
+              if k not in ("models_migrated", "lingxing_accounts", "lingxing_proxy_secret")}
+    for key in _LINGXING_WRITE_ONLY:
+        if result[key]:
+            result[key] = _SAVED_MASK
+    return result
 
 
 def legacy() -> Dict[str, Any]:
@@ -396,6 +410,8 @@ def save(updates: Dict[str, Any]) -> Dict[str, Any]:
     """Merge updates and atomically persist; returns full settings."""
     current = load()
     for k, v in updates.items():
+        if k in _LINGXING_WRITE_ONLY and v == _SAVED_MASK:
+            continue  # 整份表单回传时也不能把占位符存成真密钥。
         if k in _DEFAULTS:
             current[k] = v
     p = _path()
