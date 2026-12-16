@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { lazyRetry } from "../lib/lazyRetry";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { api, logout } from "../api/client";
+import { logout } from "../api/client";
 import { useAuth } from "../App";
 import { resetBodyScrollLock } from "../lib/scrollLock";
-import { DEFAULT_THEME, applyThemeAttrs, isThemeId } from "../lib/themes";
+import { DEFAULT_THEME, applyThemeAttrs, getTheme, isThemeId } from "../lib/themes";
 import {
   CONSOLE_NEW_EVENT,
   KEEP_ALIVE_PATHS,
@@ -21,21 +22,24 @@ import {
 // Lazy-loaded: these boards stay mounted (terminal/agents) or keep-alive
 // (market/playbook/tools), but their code is split into its own chunk
 // and only fetched on first visit — keeps the initial bundle small.
-const Terminal = lazy(() => import("../pages/workbench/Terminal"));
-const Agents = lazy(() => import("../pages/workbench/Agents"));
-const Market = lazy(() => import("../pages/workbench/Market"));
-const Playbook = lazy(() => import("../pages/workbench/Playbook"));
-const Tools = lazy(() => import("../pages/workbench/Tools"));
+const Terminal = lazyRetry(() => import("../pages/workbench/Terminal"));
+const Agents = lazyRetry(() => import("../pages/workbench/Agents"));
+const Market = lazyRetry(() => import("../pages/workbench/Market"));
+const Playbook = lazyRetry(() => import("../pages/workbench/Playbook"));
+const KeywordStrategy = lazyRetry(() => import("../pages/workbench/KeywordStrategy"));
+const Tools = lazyRetry(() => import("../pages/workbench/Tools"));
 
 function BoardFallback() {
   return <div style={{ padding: 40, textAlign: "center", color: "var(--t3)", fontSize: "var(--fs-13)" }}>加载中…</div>;
 }
 import ManualModal from "../components/ManualModal";
-import SettingsDialog, { OPEN_SETTINGS_EVENT } from "../components/SettingsDialog";
+import SettingsDialog from "./SettingsDialog";
+import { OPEN_SETTINGS_EVENT } from "../lib/settingsNav";
 import UpdateModal from "../components/UpdateModal";
 import WhatsNew, { pendingRelease, type Release } from "../components/WhatsNew";
 import Tour from "../components/Tour";
-import IvyeaAgentDock from "../components/IvyeaAgentDock";
+import IvyeaAgentDock from "./IvyeaAgentDock";
+import { FabAccessoryHost } from "../lib/fabAccessories";
 import AccountMenu from "../components/AccountMenu";
 import Icon from "../components/Icon";
 import ToolsOverlay from "../components/ToolsOverlay";
@@ -44,6 +48,10 @@ import { TopbarSlotHost } from "../lib/uiSlots";
 import { BOARD_PREFS_EVENT, getPinnedBoards, pushRecentBoard } from "../lib/boardPrefs";
 import { TOURS, hasTour } from "../lib/tours";
 import { INBOX_CHANGED_EVENT, fetchInbox } from "../api/insights";
+import { getServerVersion } from "../api/settings";
+import { getUpdateInfo, type UpdateInfo } from "../api/setup";
+import { pageTone } from "../lib/pageTone";
+import BrandLogo from "../components/BrandLogo";
 
 // Boards with long-running tasks (research / generation / audit). These are kept
 // mounted after first visit and merely hidden when inactive — so an in-progress
@@ -56,6 +64,7 @@ import { INBOX_CHANGED_EVENT, fetchInbox } from "../api/insights";
 const KEEP_ALIVE_BOARDS: Record<string, () => ReactElement> = {
   "/market": () => <Market />,
   "/playbook": () => <Playbook />,
+  "/keywords": () => <KeywordStrategy />,
   "/tools": () => <Tools />,
 };
 
@@ -73,15 +82,6 @@ const TOOLS_OPEN_KEY = "ivyea-ops.sidebar.tools-open";
 
 const HIDDEN_STYLE: CSSProperties = {
   position: "absolute", width: 0, height: 0, overflow: "hidden", opacity: 0, pointerEvents: "none",
-};
-
-type UpdateInfo = {
-  current: string;
-  latest: string;
-  update_available: boolean;
-  release_url: string;
-  platform_update_supported: boolean;
-  detail: string;
 };
 
 export default function MainLayout() {
@@ -102,6 +102,10 @@ export default function MainLayout() {
 
   // 「全部工具」浮层 —— 18 个板块的目录从侧栏搬进了它，见 components/ToolsOverlay。
   const [toolsOverlay, setToolsOverlay] = useState(false);
+  // 从收起的侧栏点开的：贴着那个图标；⌘K 开的：居中
+  const [toolsFromRail, setToolsFromRail] = useState(false);
+  const toolsBtn = useRef<HTMLButtonElement>(null);
+  const closeTools = useCallback(() => setToolsOverlay(false), []);
   const [toolsExpanded, setToolsExpanded] = useState(
     // 没表过态就默认展开：工具收在一个折叠组里、又被两百条会话压在下面，等于找不到。
     () => localStorage.getItem(TOOLS_OPEN_KEY) !== "0");
@@ -159,8 +163,9 @@ export default function MainLayout() {
   // 它的开合状态和点外面收起也一并归那边管 —— 这里只留"当前是哪套"。
   // main.tsx 在挂载前跑完迁移，用全局标记传进来 —— 那时候还没有 React，
   // 发事件会在监听器注册之前就丢掉。
-  const [themeMigrated, setThemeMigrated] = useState(
-    () => !!(window as unknown as { __ivyeaThemeMigrated?: boolean }).__ivyeaThemeMigrated,
+  // 值 = 迁移换走的那套主题 id（提示里给「换回某某」）；没迁移是 null
+  const [themeMigrated, setThemeMigrated] = useState<string | null>(
+    () => (window as unknown as { __ivyeaThemeMigrated?: string }).__ivyeaThemeMigrated || null,
   );
 
   // 主题的两个维度（配色 data-theme + 形状 data-skin）一次打上，
@@ -252,6 +257,7 @@ export default function MainLayout() {
       const tag = el?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || el?.isContentEditable) return;
       e.preventDefault();
+      setToolsFromRail(false);
       setToolsOverlay((v) => !v);
     };
     window.addEventListener("keydown", onKey);
@@ -286,10 +292,9 @@ export default function MainLayout() {
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/health", { credentials: "include" })
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (alive && data?.version) setAppVersion(String(data.version));
+    getServerVersion()
+      .then((v) => {
+        if (alive && v) setAppVersion(v);
       })
       .catch(() => void 0);
     return () => { alive = false; };
@@ -300,7 +305,7 @@ export default function MainLayout() {
     let alive = true;
     const checkUpdate = async () => {
       try {
-        const { data } = await api.get<UpdateInfo>("/setup/update-info", { timeout: 8000 });
+        const data = await getUpdateInfo(8000);
         if (!alive) return;
         setUpdateInfo(data);
         if (data.current) setAppVersion(data.current);
@@ -513,7 +518,7 @@ export default function MainLayout() {
       >
         <div className="sb-logo">
           <div className="sb-logo-name" title="IvyeaOps">
-            <img src="/ivyea-logo.png" alt="" className="sb-logo-img" />
+            <BrandLogo className="sb-logo-img" />
             <span className="sb-logo-text">IvyeaOps</span>
           </div>
           <button
@@ -562,9 +567,10 @@ export default function MainLayout() {
                 {toolGroups.length > 0 && (
                   <>
                     <button
+                      ref={toolsBtn}
                       className={"ni ni-group" + (toolsExpanded ? " open" : "")}
                       onClick={() => {
-                        if (railCollapsed) { setToolsOverlay(true); return; }  // 收起态点它开浮层
+                        if (railCollapsed) { setToolsFromRail(true); setToolsOverlay((v) => !v); return; }
                         setToolsExpanded((v) => { localStorage.setItem(TOOLS_OPEN_KEY, v ? "0" : "1"); return !v; });
                       }}
                       title={railCollapsed ? `全部工具（${toolCount}）` : "全部工具"}
@@ -574,7 +580,7 @@ export default function MainLayout() {
                       {!railCollapsed && (
                         <>
                           <span className="ni-count">{toolCount}</span>
-                          <span className={"ni-caret" + (toolsExpanded ? " open" : "")}>›</span>
+                          <span className={"ni-caret" + (toolsExpanded ? " open" : "")}><Icon name="chev-right" size={14} /></span>
                         </>
                       )}
                     </button>
@@ -673,14 +679,15 @@ export default function MainLayout() {
         <div className="topbar">
           {isMobile && (
             <button className="tbtn" onClick={() => setMobileMenu(!mobileMenu)}
-                    style={{ marginRight: 4 }} aria-label="打开侧边栏">☰</button>
+                    style={{ marginRight: 4, display: "inline-flex", alignItems: "center", justifyContent: "center" }} aria-label="打开侧边栏"><Icon name="menu" size={20} /></button>
           )}
           {/* 属于当前这一页的动作挂这里（lib/uiSlots）。没人挂时是个空 div，不占位置。
               这条注释以前描述的 lib/topbarSlot 其实从没建起来 —— 于是各板块只能
               自己再画一行工具条，把同一个板块名写两遍、白占 44px。 */}
           <TopbarSlotHost />
         </div>
-        <div className={"content" + (isFullPage(location.pathname) ? " content-fullpage" : "") + (location.pathname === "/terminal" ? " content-terminal" : "")}>
+        <div className={"content" + (isFullPage(location.pathname) ? " content-fullpage" : "") + (location.pathname === "/terminal" ? " content-terminal" : "")}
+             data-tone={pageTone(location.pathname) || undefined}>
           {/* Persistent boards (terminal / agents) are always mounted after their
               first visit but hidden when not active, so their WebSocket and
               session state survive board switches.
@@ -710,7 +717,8 @@ export default function MainLayout() {
       </div>
       <ToolsOverlay
         open={toolsOverlay}
-        onClose={() => setToolsOverlay(false)}
+        onClose={closeTools}
+        anchor={toolsFromRail ? toolsBtn : null}
         visibility={visibility}
       />
       {manualOpen && <ManualModal onClose={() => setManualOpen(false)} />}
@@ -725,25 +733,27 @@ export default function MainLayout() {
       {/* 默认主题换成门道之后，给老用户的一次性告知。
           不用 toast：ToastProvider 是各页面自己挂的，外壳这一层拿不到。 */}
       {themeMigrated && (
-        <div className="wb-toast" role="status"
-             style={{ position: "fixed", right: 16, bottom: 16, zIndex: 200,
-                      display: "flex", alignItems: "center", gap: 10,
-                      padding: "10px 12px", maxWidth: 420,
+        // 底部居中（右下角是可拖的智能体球和额度条，会盖住它）；字一整行在上、按钮一行在下，不挤成窄窄一列
+        <div className="wb-toast theme-migrated-note" role="status"
+             style={{ position: "fixed", left: 0, right: 0, bottom: 16, margin: "0 auto", zIndex: 200,   // 不用 transform 居中：wb-toast 的入场动画会把它抹掉
+                      display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 10,
+                      padding: "12px 14px", width: "max-content", maxWidth: "min(520px, calc(100vw - 32px))",
                       border: "1px solid var(--b)", background: "var(--bg1)",
                       color: "var(--t)", fontSize: "var(--fs-12)" }}>
-            <span>已换成新的默认主题「常春藤」。左下角账户菜单里可以随时换回「琉璃·浅」。</span>
-            <button className="tbtn" onClick={() => { selectTheme("dark"); setThemeMigrated(false); }}>
-              换回暗夜
+            <span style={{ flex: "1 1 100%" }}>已换成新的默认主题「{getTheme(DEFAULT_THEME).name}」。想用原来的「{getTheme(themeMigrated).name}」，左下角账户菜单里随时可以换回。</span>
+            <button className="tbtn" onClick={() => { selectTheme(themeMigrated); setThemeMigrated(null); }}>
+              换回{getTheme(themeMigrated).name}
             </button>
-            <button className="tbtn" onClick={() => setThemeMigrated(false)}>知道了</button>
+            <button className="tbtn" onClick={() => setThemeMigrated(null)}>知道了</button>
         </div>
       )}
 
       {/* 任务台本身就是 Agent 的主入口，右下角再挂一个悬浮球等于同一件事摆两遍。
           其余板块保留 —— 在那儿它是"随手问一句"的快捷方式，仍然有用。 */}
-      {/* 悬浮助手：任务台本身就是 AI 入口；终端和外部智能体是整页工具、底部有自己的
-          工具栏，悬浮球会正好压在上面。这三页不挂。 */}
-      {!["/console", "/terminal", "/agents"].includes(location.pathname) && <IvyeaAgentDock />}
+      {/* 悬浮助手：任务台、外部智能体本身就是对话页，不挂。终端页挂（2026-12-10 用户：手机终端页「没有对话标」）——
+          以前怕压住终端底部的工具条，现在球和额度小标都能拖开、位置记住。 */}
+      {!["/console", "/agents"].includes(location.pathname) && <IvyeaAgentDock />}
+      <FabAccessoryHost ctx={visibility} />
     </div>
   );
 }

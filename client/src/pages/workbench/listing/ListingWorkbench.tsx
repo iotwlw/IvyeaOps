@@ -13,6 +13,7 @@ import ProjectRail from "./ProjectRail";
 import { ToastProvider, useToast } from "./toast";
 import { useListingProject } from "./useListingProject";
 import VisualStep from "./VisualStep";
+import Flag from "../../../components/Flag";
 
 type StepKey = "product" | "copy" | "visual" | "delivery";
 
@@ -51,6 +52,17 @@ function WorkbenchInner() {
     };
   }, [scrape, analysis, copyResult, creativeSets]);
 
+  // 做到一半：有进展但没完成。以前这种情况也写「待开始」——采集完、只差分析的项目看着像什么都没做
+  const stepStarted: Record<StepKey, boolean> = useMemo(() => {
+    const gallery = creativeSets.gallery;
+    return {
+      product: Boolean(scrape.summary.title || analysis.text),
+      copy: false,
+      visual: Boolean(gallery?.images?.length),
+      delivery: Boolean(gallery?.images?.some((i) => i.final_url) || copyResult?.titles?.length),
+    };
+  }, [scrape, analysis, copyResult, creativeSets]);
+
   const stepRunning: Record<StepKey, boolean> = useMemo(() => {
     const anyRender = Object.values(renderJobs).some((j) => j.status === "running");
     return {
@@ -67,7 +79,7 @@ function WorkbenchInner() {
         meta={<MetaItem>从产品事实到文案、套图和交付，任务在后台跑，可以随时离开</MetaItem>}
         actions={project && (
           <div className="lsx-ctx">
-            <span className="ads-mkt">{project.marketplace || "US"}</span>
+            <Flag code={project.marketplace || "US"} />
             <CopyCode text={project.asin} />
           </div>
         )} />
@@ -99,7 +111,7 @@ function WorkbenchInner() {
             <div className="wb-enter" key={activeId}>
               <nav data-tour="listing-tabs" className="lsx-steps" aria-label="Listing 流程">
                 {STEPS.map(({ key, label }, i) => {
-                  const st = stepRunning[key] ? "run" : stepDone[key] ? "done" : "todo";
+                  const st = stepRunning[key] ? "run" : stepDone[key] ? "done" : stepStarted[key] ? "part" : "todo";
                   return (
                     <button key={key} className={"lsx-step " + st + (step === key ? " on" : "")} onClick={() => setStep(key)}
                             aria-current={step === key ? "step" : undefined}>
@@ -108,7 +120,7 @@ function WorkbenchInner() {
                       </span>
                       <span className="lsx-step-text">
                         <span className="lsx-step-label">{label}</span>
-                        <span className="lsx-step-state">{st === "run" ? "进行中" : st === "done" ? "已完成" : "待开始"}</span>
+                        <span className="lsx-step-state">{st === "run" ? "进行中" : st === "done" ? "已完成" : st === "part" ? "未完成" : "待开始"}</span>
                       </span>
                     </button>
                   );

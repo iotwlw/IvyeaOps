@@ -30,14 +30,18 @@ EVENTS: Dict[str, str] = {
     "job.failed": "任务失败",
     "job.succeeded": "任务完成",
     "budget.exceeded": "AI 花费超出预算",
+    "automation.report": "自动化跑出了新的要处理的事",
     "approval.needed": "有操作在等你确认",
-    "connection.failed": "数据源连接失败（如领星凭证失效）",
+    "connection.failed": "数据源连不上或接口变了（如领星凭证失效、Sorftime 改了返回格式）",
+    # 不进 DEFAULT_EVENTS：不做设置的老用户和以前一样，想收就在通知设置里勾上
+    "quota.low": "AI 命令行的订阅额度快用完了（Claude Code / Codex 等，按服务器监控里设的阈值）",
+    "accounts.switched": "AI 命令行的账号自动切换了（服务器监控 → AI 额度里开了自动切换时）",
 }
 
 # 默认只发"需要你动手"的两类。见模块开头第二条。
 # 「数据源连不上」同样是要你动手的事（凭证过期、被重置），而且不推的话只能等你
 # 自己发现面板空了 —— 这次领星失效就是这样过了两周才被体检翻出来。
-DEFAULT_EVENTS = ["job.failed", "budget.exceeded", "approval.needed", "connection.failed"]
+DEFAULT_EVENTS = ["job.failed", "budget.exceeded", "approval.needed", "connection.failed", "automation.report"]
 
 _LEVEL_MARK = {"error": "🔴", "warn": "🟠", "info": "🟢"}
 
@@ -179,3 +183,30 @@ def test(url: str = "") -> Dict[str, Any]:
         return {"ok": True, "detail": f"已发送（{_channel(target)}）"}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
+
+
+# ── 接到后台任务引擎上（core.jobs 不认识本模块，由这里主动登记）──────────────
+
+def _on_job_terminal(event: str, title: str, body: str, level: str) -> None:
+    """任务成功 / 失败时发一条通知。**发送放到后台线程**：webhook 是网络调用，
+    超时最长 8 秒，任务记账不该为了发一条提醒而卡在那儿等一个第三方服务器。"""
+    import threading
+
+    if not webhook_url():
+        return          # 没配就别起线程了
+
+    def _fire() -> None:
+        try:
+            send_sync(event, title, body, level=level)
+        except Exception:  # noqa: BLE001
+            logger.debug("任务通知发送失败（旁路，已忽略）", exc_info=True)
+
+    threading.Thread(target=_fire, name="notify-job", daemon=True).start()
+
+
+def _register_job_listener() -> None:
+    from app.core import jobs as _jobs
+    _jobs.add_terminal_listener(_on_job_terminal)
+
+
+_register_job_listener()

@@ -39,6 +39,8 @@ _VISION_SLOT_PUSHED = False
 class IvyeaAgentError(RuntimeError):
     """Base error for IvyeaAgent bridge failures."""
 
+    payload: dict[str, Any] = {}
+
 
 class IvyeaAgentUnavailable(IvyeaAgentError):
     """The local IvyeaAgent service is not reachable."""
@@ -51,6 +53,12 @@ class IvyeaAgentNotFound(IvyeaAgentError):
     **正常答复**——"这张卡不存在"。混在一起会让一次普通的找不到，变成一次
     对已被摘除的旧依赖（GBrain）的调用。
     """
+
+
+def is_loopback() -> bool:
+    """agent 是不是就在本机。只有这样才能让它走回环地址回调 ops。"""
+    host = urllib.parse.urlsplit(base_url()).hostname or ""
+    return host in {"127.0.0.1", "localhost", "::1"}
 
 
 def base_url() -> str:
@@ -160,6 +168,7 @@ def request_json(
     except urllib.error.HTTPError as exc:
         raw = exc.read()
         detail = ""
+        body: dict[str, Any] = {}
         if raw:
             try:
                 body = _decode_json(raw)
@@ -172,7 +181,10 @@ def request_json(
         # 对已摘除依赖的调用。
         if exc.code == 404:
             raise IvyeaAgentNotFound(msg) from exc
-        raise IvyeaAgentError(msg) from exc
+        err = IvyeaAgentError(msg)
+        # 4xx 的正文往往就是答复（"有冲突""正在跑"），留给调用方按正常结果处理
+        err.payload = body if 400 <= exc.code < 500 else {}
+        raise err from exc
     except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
         raise IvyeaAgentUnavailable(str(exc)) from exc
 
@@ -544,11 +556,30 @@ def maybe_sync_agent_on_upgrade() -> None:
     threading.Thread(target=_bg, daemon=True).start()
 
 
+def adopt_legacy_brain(status: dict[str, Any]) -> bool:
+    """主脑没配、只配过老的「全局兜底」的用户：把那套账号补给主脑（只会发生一次）。补了返回 True。"""
+    if not status.get("available"):
+        return False
+    from app.core import settings_migrate
+    model = (status.get("health") or {}).get("model") if isinstance(status.get("health"), dict) else {}
+    model = model if isinstance(model, dict) else {}
+    ready = bool(model.get("model")) and not str(model.get("key_status") or "missing").startswith("missing")
+    try:
+        if not settings_migrate.adopt_brain(ready):
+            return False
+        sync_model_settings()
+        return True
+    except Exception:  # noqa: BLE001
+        logger.warning("主脑补配失败（旁路）", exc_info=True)
+        return False
+
+
 def ensure_available() -> dict[str, Any]:
     global _LAST_START_ATTEMPT
     current = availability()
     if current.get("available"):
         try:
+            adopt_legacy_brain(current)
             sync_model_settings()
         except IvyeaAgentError:
             logger.debug("sync_model_settings 失败（旁路，已忽略）", exc_info=True)
@@ -569,6 +600,7 @@ def ensure_available() -> dict[str, Any]:
     refreshed = availability()
     if refreshed.get("available"):
         try:
+            adopt_legacy_brain(refreshed)
             sync_model_settings()
         except IvyeaAgentError:
             logger.debug("sync_model_settings 失败（旁路，已忽略）", exc_info=True)
@@ -594,6 +626,18 @@ def chat_stream(payload: dict[str, Any]) -> Any:
     # 这是"单次 read 无字节"的静默超时：单个慢工具（如市场调研 MCP）可能几分钟
     # 不产出任何 SSE 字节。serve 端已加 15s 心跳；900s 是老版本 serve 的兜底。
     return request_stream("POST", "/v1/chat/stream", payload, timeout=max(_timeout(), 900.0))
+
+
+def chat_rewind(payload: dict[str, Any]) -> dict[str, Any]:
+    return request_json("POST", "/v1/chat/rewind", payload, timeout=max(_timeout(), 60.0))
+
+
+def search_status() -> dict[str, Any]:
+    return request_json("GET", "/v1/config/search")
+
+
+def search_configure(payload: dict[str, Any]) -> dict[str, Any]:
+    return request_json("POST", "/v1/config/search", payload, timeout=max(_timeout(), 40.0))
 
 
 def chat_available() -> bool:
@@ -863,11 +907,6 @@ def _agent_vision_payload(settings: dict[str, Any]) -> dict[str, Any]:
     槽位为空时返回 {"model": ""}，agent 端把空 model 当作**清除**。但要不要真把这个
     清除推出去，由 sync_model_settings 判断——见那里的"绝不主动清除"。
 
-    优先级与 `ai_synthesis_service._assistant_vision_cfg()` 保持一致：
-    独立视觉槽 > 全局兜底槽（用 assistant_vision_model，退而用 assistant_model）。
-    只读 vision_* 四个键会漏掉一大批只配了全局兜底的存量用户——他们明明有可用的
-    视觉模型，agent 却还停在 T3。
-
     这里按**传入的 settings** 解析而不是直接调那个函数：sync_model_settings 允许
     调用方显式传一份 settings（同步前预演、测试都用这条路），复用那个函数会让它
     绕过入参去读全局配置，同步的就不是调用方给的那一份了。
@@ -886,16 +925,7 @@ def _agent_vision_payload(settings: dict[str, Any]) -> dict[str, Any]:
             "api_key": api_key,
         }
 
-    slot = _pick("vision_provider", "vision_api_key", "vision_base_url", "vision_model")
-    if slot:
-        return slot
-    fallback = _pick("assistant_provider", "assistant_api_key", "assistant_base_url",
-                     "assistant_vision_model")
-    if fallback:
-        return fallback
-    fallback = _pick("assistant_provider", "assistant_api_key", "assistant_base_url",
-                     "assistant_model")
-    return fallback or {"model": ""}
+    return _pick("vision_provider", "vision_api_key", "vision_base_url", "vision_model") or {"model": ""}
 
 
 def sync_model_settings(settings: dict[str, Any] | None = None, force: bool = False) -> dict[str, Any]:
@@ -1070,6 +1100,23 @@ def knowledge_cards(limit: int = 200) -> dict[str, Any]:
 def knowledge_search(query: str, limit: int = 8) -> dict[str, Any]:
     params = urllib.parse.urlencode({"q": query, "limit": max(1, min(int(limit or 8), 50))})
     return request_json("GET", f"/v1/knowledge/search?{params}")
+
+
+# ── 记忆：共享层（services/shared_layer）让所有 Agent 读写同一份 ──────────────
+
+def memory_list() -> dict[str, Any]:
+    return request_json("GET", "/v1/memory/list")
+
+
+def memory_get(name: str, category: str = "") -> dict[str, Any]:
+    params = urllib.parse.urlencode({"name": name, "category": category})
+    return request_json("GET", f"/v1/memory/get?{params}")
+
+
+def memory_write(payload: dict[str, Any]) -> dict[str, Any]:
+    """add / update / delete 一条记忆。agent 端按「人工写入」记账（满置信、反思不改它）——
+    走到这里的都是用户让 Agent 记下的话。"""
+    return request_json("POST", "/v1/memory/write", payload)
 
 
 def knowledge_card(card_id: str) -> dict[str, Any]:

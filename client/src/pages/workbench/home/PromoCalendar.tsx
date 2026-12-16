@@ -4,6 +4,7 @@ import { errText } from "../../../lib/errText";
 import LingXingGate from "./LingXingGate";
 import Icon from "../../../components/Icon";
 import { Button, Card, EmptyState, Meter, Notice, Pill, ProductCell, Segmented, Skeleton, StatGroup, Switch } from "../../../components/ds";
+import Flag from "../../../components/Flag";
 
 /**
  * 促销日历 —— 已报活动与优惠券的结束倒计时。
@@ -76,7 +77,7 @@ function PromoCard({ item, now }: { item: PromoItem; now: number }) {
         <div className="pr-title">
           <span className="pr-name" title={item.name}>{item.name}</span>
           <span className="pr-sub">
-            <span className="ads-mkt">{item.marketplace || item.country}</span>
+            <Flag code={[item.marketplace, item.country, item.store]} />
             <span>{item.store}</span>
           </span>
         </div>
@@ -180,11 +181,11 @@ export default function PromoCalendar() {
 
       {board && (
         <StatGroup cols={5} items={[
-          { key: "24", label: "24 小时内结束", value: String(s?.ending_24h ?? 0) },
-          { key: "72", label: "3 天内结束", value: String(s?.ending_72h ?? 0) },
-          { key: "run", label: "进行中", value: String(s?.running ?? 0) },
-          { key: "up", label: "未开始", value: String(s?.upcoming ?? 0) },
-          { key: "risk", label: "预算快用完", value: String(s?.budget_risk ?? 0), hint: "已用掉预算的 80% 以上" },
+          { key: "24", label: "24 小时内结束", value: String(s?.ending_24h ?? 0), tone: s?.ending_24h ? "bad" : undefined },
+          { key: "72", label: "3 天内结束", value: String(s?.ending_72h ?? 0), tone: s?.ending_72h ? "warn" : undefined },
+          { key: "run", label: "进行中", value: String(s?.running ?? 0), tone: s?.running ? "good" : undefined },
+          { key: "up", label: "未开始", value: String(s?.upcoming ?? 0), tone: s?.upcoming ? "info" : undefined },
+          { key: "risk", label: "预算快用完", value: String(s?.budget_risk ?? 0), hint: "已用掉预算的 80% 以上", tone: s?.budget_risk ? "warn" : undefined },
         ]} />
       )}
 

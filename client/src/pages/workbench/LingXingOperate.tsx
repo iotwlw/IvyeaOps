@@ -1,5 +1,6 @@
+import { groupedStoreOptions } from "../../lib/storeGroups";
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../../api/client";
+import * as lx from "../../api/lingxing";
 import { sidCurrencyMap, fmtBudget, type Cur } from "./lingxingCurrency";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useLingXing } from "./home/lingxingContext";
@@ -7,11 +8,27 @@ import Icon from "../../components/Icon";
 import { Button, Card, EmptyState, Notice, Pill, Segmented, Select } from "../../components/ds";
 import { useToast } from "../../components/toast";
 import { TicketStatus, TICKET_STATUS_ZH, fmtDur, fmtTs, humanErr } from "./lingxingUi";
+import { checkLabel, isNegativeMatch, matchLabel, optionLabel, riskTone } from "../../lib/lingxingLabels";
+import { agentLabel } from "../../api/globalAgent";
 
 const STATUS_FILTERS: [string, string][] = [
   ["awaiting_human", "待确认"], ["reviewing", "复核中"], ["executed", "已执行"],
   ["review_rejected", "复核否决"], ["guardrail_blocked", "护栏拦截"], ["failed", "失败"],
 ];
+
+/** 写开关开多久：2 小时 / 今天内 / 一直开着（0 = 不自动关）。 */
+type OpTtl = "2h" | "today" | "forever";
+const TTL_OPTIONS: { value: OpTtl; label: string }[] = [
+  { value: "2h", label: "开 2 小时" }, { value: "today", label: "开到今天 24 点" }, { value: "forever", label: "一直开着" },
+];
+function ttlMinutes(p: OpTtl): number {
+  if (p === "forever") return 0;
+  if (p === "today") {
+    const end = new Date(); end.setHours(24, 0, 0, 0);
+    return Math.max(30, Math.round((end.getTime() - Date.now()) / 60000));
+  }
+  return 120;
+}
 
 export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
   focusTicket?: string; onFocusConsumed?: () => void;
@@ -44,12 +61,12 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
   async function load() {
     try {
       const [t, r, ot] = await Promise.all([
-        api.get("/lingxing/operate/tickets"), api.get("/lingxing/auto/runs"),
-        api.get("/lingxing/operate/op-types").catch(() => ({ data: { op_types: [] } })),
+        lx.listTickets(), lx.listAutoRuns(),
+        lx.listOpTypes().catch(() => []),
       ]);
-      setTickets(t.data.tickets || []); setRuns(r.data.runs || []);
-      setOpTypes(ot.data.op_types || []);
-      if (!runId && r.data.runs?.[0]) setRunId(r.data.runs[0].id);
+      setTickets(t); setRuns(r);
+      setOpTypes(ot);
+      if (!runId && r[0]) setRunId(r[0].id);
     } catch (e: any) { toast("error", humanErr(e)); }
   }
   // 手工建单的默认店铺跟着 provider 的店铺列表走（它可能比本组件先到）。
@@ -59,7 +76,7 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
   }, [sellers]);
   async function refreshTickets() {
     try {
-      const t = (await api.get("/lingxing/operate/tickets")).data.tickets || [];
+      const t = await lx.listTickets();
       setTickets(t);
       // keep the open ticket in sync while its review pipeline finishes
       if (sel && ["reviewing", "executing"].includes(sel.status)) {
@@ -75,10 +92,10 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTicket]);
 
-  async function toggleOperate(on: boolean) {
+  async function toggleOperate(on: boolean, ttlMinutes?: number) {
     setBusy(true);
     try {
-      await api.post(`/lingxing/operate/${on ? "enable" : "disable"}`);
+      await lx.setOperateSwitch(on, ttlMinutes);
       await reloadLx();   // 写开关变了，顶栏那三个芯片也得跟着变
       toast(on ? "warn" : "success", on ? "操作开关已开启（可写态）" : "操作开关已关闭（恢复只读）");
     } catch (e: any) { toast("error", humanErr(e)); } finally { setBusy(false); }
@@ -86,22 +103,21 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
   async function genFromRun() {
     if (!runId) return;
     setBusy(true);
-    try { const r = await api.post(`/lingxing/operate/from-run/${runId}`); toast("success", `已生成 ${r.data.created} 张工单（后台复核中）`); await refreshTickets(); }
+    try { const r = await lx.ticketsFromRun(runId); toast("success", `已生成 ${r.created} 张工单（后台复核中）`); await refreshTickets(); }
     catch (e: any) { toast("error", humanErr(e)); } finally { setBusy(false); }
   }
   async function submitManual() {
     setBusy(true);
     try {
-      const r = await api.post("/lingxing/operate/manual", mForm);
-      toast("success", `工单 ${r.data.id} 已进入后台复核`);
-      setShowManual(false); await refreshTickets(); setSel(r.data);
+      const r = await lx.createManualTicket(mForm);
+      toast("success", `工单 ${r.id} 已进入后台复核`);
+      setShowManual(false); await refreshTickets(); setSel(r);
     } catch (e: any) { toast("error", humanErr(e)); } finally { setBusy(false); }
   }
   const mSet = (k: string, v: any) => setMForm((f: any) => ({ ...f, [k]: v }));
   async function report(tid: string, download: boolean) {
     try {
-      const r = await api.get(`/lingxing/operate/tickets/${tid}/report?download=${download ? 1 : 0}`, { responseType: "blob" });
-      const url = URL.createObjectURL(r.data as Blob);
+      const url = URL.createObjectURL(await lx.getTicketReport(tid, download));
       if (download) {
         const a = document.createElement("a"); a.href = url; a.download = `lingxing-op-${tid}.html`; a.click();
       } else { window.open(url, "_blank"); }
@@ -109,20 +125,21 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
     } catch (e: any) { toast("error", humanErr(e)); }
   }
   async function openTicket(id: string, silent = false) {
-    try { setSel((await api.get(`/lingxing/operate/tickets/${id}`)).data); }
+    try { setSel(await lx.getTicket(id)); }
     catch (e: any) { if (!silent) toast("error", humanErr(e)); }
   }
   async function act(id: string, action: string, body: any = {}, okMsg?: string) {
     setBusy(true);
     try {
-      const r = await api.post(`/lingxing/operate/tickets/${id}/${action}`, body);
-      setSel(r.data); await refreshTickets(); await reloadLx();
+      setSel(await lx.ticketAction(id, action, body)); await refreshTickets(); await reloadLx();
       if (okMsg) toast("success", okMsg);
     } catch (e: any) { toast("error", humanErr(e)); } finally { setBusy(false); }
   }
 
   const active = !!status?.operate_active;
   const remain = status?.operate_remaining_seconds || 0;
+  const noExpiry = !!status?.operate_no_expiry;
+  const [ttlPick, setTtlPick] = useState<OpTtl>("2h");
   const shown = filter ? tickets.filter((t) => t.status === filter) : tickets;
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -148,9 +165,9 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
     }
     setBusy(true);
     try {
-      const r = await api.post("/lingxing/operate/tickets/batch", { action, ids: chosenIds });
-      const fails = (r.data.results || []).filter((x: any) => !x.ok);
-      toast(fails.length ? "warn" : "success", `批量${action === "confirm" ? "执行" : "驳回"}：成功 ${r.data.done}/${r.data.total}`);
+      const r = await lx.batchTicketAction(action, chosenIds);
+      const fails = (r.results || []).filter((x: any) => !x.ok);
+      toast(fails.length ? "warn" : "success", `批量${action === "confirm" ? "执行" : "驳回"}：成功 ${r.done}/${r.total}`);
       for (const f of fails) toast("error", `${f.id}：${f.error}`);
       setChecked({}); await refreshTickets(); await reloadLx();
       if (sel) void openTicket(sel.id, true);
@@ -159,7 +176,7 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
 
   const nameOf = (t: any) => t.intent?.target_name || t.intent?.campaign_name || t.intent?.target_id || t.intent?.campaign_id || t.id;
   const changeOf = (t: any) => t.intent?.keyword_text
-    ? `新增「${t.intent.keyword_text}」${t.intent.match_type || ""}` : fmtChange(t.intent?.change, curOf(t.intent?.sid));
+    ? `新增「${t.intent.keyword_text}」${matchLabel(t.intent.match_type)}` : fmtChange(t.intent?.change, curOf(t.intent?.sid));
   const storeName = (sid: any) => sellers.find((x) => String(x.sid) === String(sid))?.name || sid;
 
   return (
@@ -175,7 +192,9 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
           <div>
             <div className="lxt-switch-title">写操作开关 · {active ? "已开启，可以写入领星" : "关闭，只读"}</div>
             <div className="lxt-switch-desc">
-              {active ? <>剩余 <b className="dsx-num">{fmtDur(remain)}</b> 后自动关闭。</> : "要执行工单时再打开，开启后限时自动关闭。"}
+              {active
+                ? (noExpiry ? "一直开着，直到你手动关闭。" : <>剩余 <b className="dsx-num">{fmtDur(remain)}</b> 后自动关闭。</>)
+                : "要执行工单时再打开，可以选开多久。"}
               {!status?.master_enabled && " 注意：数据总开关没开，写操作仍会被拦截。"}
             </div>
           </div>
@@ -189,7 +208,16 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
         <div className="lxt-switch-act">
           {active
             ? <Button onClick={() => toggleOperate(false)} disabled={busy}>关闭</Button>
-            : <Button kind="danger" onClick={async () => { if (await confirm({ title: "开启操作开关", message: "开启后进入可写态（写操作仍需三重复核 + 护栏 + 人工确认）。确定开启？", confirmText: "开启", danger: true, icon: "⚠" })) toggleOperate(true); }} disabled={busy}>开启写操作</Button>}
+            : <>
+                <Select<OpTtl> value={ttlPick} onChange={setTtlPick} options={TTL_OPTIONS} />
+                <Button kind="danger" disabled={busy} onClick={async () => {
+                  const ttl = ttlMinutes(ttlPick);
+                  const how = ttl === 0 ? "一直开着，直到你手动关闭" : ttlPick === "today" ? "开到今天 24 点" : "开 2 小时后自动关闭";
+                  const extra = ttl === 0 ? "\n\n注意：一直开着期间，如果执行档位切到了「自主执行」，Agent 可以不经你确认直接执行工单。" : "";
+                  if (await confirm({ title: "开启操作开关", message: `${how}。写操作仍需三重复核 + 护栏 + 人工确认。确定开启？${extra}`,
+                                      confirmText: "开启", danger: true, icon: "⚠" })) toggleOperate(true, ttl);
+                }}>开启写操作</Button>
+              </>}
         </div>
       </section>
 
@@ -225,12 +253,12 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
               <label>店铺
                 <Select<string> value={String(mForm.sid ?? "")} onChange={(v) => mSet("sid", Number(v))}
                   label={storeName(mForm.sid) || "选择店铺"}
-                  options={sellers.map((x) => ({ value: String(x.sid), label: String(x.name || x.sid) }))} /></label>
+                  options={groupedStoreOptions(sellers, (x) => String(x.sid))} /></label>
               {(op?.fields || []).map((f: any) => (
                 <label key={f.name}>{f.label}{f.required && <span className="lxt-req">*</span>}
                   {f.type === "select"
                     ? <Select<string> value={String(mForm[f.name] ?? "")} onChange={(v) => mSet(f.name, v)}
-                        label={mForm[f.name] || "不改"} options={f.options.map((o: string) => ({ value: o, label: o || "不改" }))} />
+                        label={optionLabel(mForm[f.name] || "")} options={f.options.map((o: string) => ({ value: o, label: optionLabel(o) }))} />
                     : <input className="dsx-input" value={mForm[f.name] ?? ""} onChange={(e) => mSet(f.name, e.target.value)}
                         inputMode={f.type === "number" ? "decimal" : undefined} placeholder={f.type === "number" ? "数字" : ""} />}
                 </label>
@@ -295,9 +323,9 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
                   <h2>{nameOf(sel)}</h2>
                   <div className="lxt-d-meta">
                     <TicketStatus s={sel.status} />
-                    {sel.intent?.op_label && <Pill>{sel.intent.op_label}</Pill>}
-                    <span>店铺 {storeName(sel.intent?.sid)}</span>
-                    <span className="dsx-num">#{sel.id}</span>
+                    {sel.intent?.op_label && <Pill tone="info">{sel.intent.op_label}</Pill>}
+                    <span className="lxt-d-store"><Icon name="store" size={13} />{storeName(sel.intent?.sid)}</span>
+                    <span className="lxt-d-id dsx-num">#{sel.id}</span>
                   </div>
                 </div>
               </div>
@@ -309,15 +337,30 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
                   <div className="lxt-change">
                     {sel.intent?.keyword_text ? (
                       <>
-                        <div className="lxt-change-row"><span>新增</span><b>「{sel.intent.keyword_text}」{sel.intent.match_type}</b></div>
-                        <div className="lxt-change-row"><span>位置</span><span className="dsx-num">活动 {sel.intent.campaign_id}{sel.intent.ad_group_id ? ` / 组 ${sel.intent.ad_group_id}` : ""}</span></div>
-                        {sel.intent.bid != null && <div className="lxt-change-row"><span>竞价</span><b className="dsx-num">{fmtBudget(sel.intent.bid, curOf(sel.intent.sid))}</b></div>}
+                        <div className="lxt-change-row">
+                          <span>{isNegativeMatch(sel.intent.match_type) ? "否定" : "新增"}</span>
+                          <span className="lxt-kw">
+                            <b>「{sel.intent.keyword_text}」</b>
+                            {sel.intent.match_type && (
+                              <span className={"lxt-mt " + (isNegativeMatch(sel.intent.match_type) ? "neg" : "pos")}>{matchLabel(sel.intent.match_type)}</span>
+                            )}
+                          </span>
+                        </div>
+                        <div className="lxt-change-row"><span>位置</span><span className="lxt-where dsx-num">活动 {sel.intent.campaign_id}{sel.intent.ad_group_id ? ` / 组 ${sel.intent.ad_group_id}` : ""}</span></div>
+                        {sel.intent.bid != null && <div className="lxt-change-row"><span>竞价</span><b className="lxt-to dsx-num">{fmtBudget(sel.intent.bid, curOf(sel.intent.sid))}</b></div>}
                       </>
                     ) : (
-                      <div className="lxt-change-row">
-                        <span>改动</span>
-                        <span className="lxt-fromto dsx-num">{fmtState(sel.intent?.before, curOf(sel.intent?.sid))} <span className="lxo-arrow">→</span> <b>{fmtChange(sel.intent?.change, curOf(sel.intent?.sid))}</b></span>
-                      </div>
+                      // 每个改了的字段一行：「预算 $30 → $25.5（−15%）」。以前是把「改前全部状态」和
+                      // 「改后」两串字拼在一起，读出来是「开启 · 预算 $30 → 预算 → $25.5」。
+                      changeRows(sel.intent?.before, sel.intent?.change, curOf(sel.intent?.sid)).map((r) => (
+                        <div className="lxt-change-row" key={r.label}>
+                          <span>{r.label}</span>
+                          <span className="lxt-fromto dsx-num">
+                            <span className="lxt-from">{r.from}</span> <span className="lxo-arrow">→</span> <b className="lxt-to">{r.to}</b>
+                            {r.pct != null && <span className={"lxt-pct " + (r.pct < 0 ? "down" : "up")}>{r.pct > 0 ? "+" : "−"}{Math.abs(r.pct).toFixed(0)}%</span>}
+                          </span>
+                        </div>
+                      ))
                     )}
                     <div className="lxt-change-row"><span>依据</span><span className="lxt-why">{sel.intent?.rationale || "—"}</span></div>
                   </div>
@@ -325,12 +368,20 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
 
                 {sel.guardrail && (
                   <div className="lxt-block">
-                    <div className="lxt-block-hd">确定性护栏</div>
+                    {(() => {
+                      const checks: any[] = sel.guardrail?.checks || [];
+                      const bad = checks.filter((c) => !c.ok).length;
+                      return (
+                        <div className="lxt-block-hd">确定性护栏
+                          <Pill tone={bad ? "bad" : "good"}>{bad ? `${bad} 项没过` : `${checks.length} 项全过`}</Pill>
+                        </div>
+                      );
+                    })()}
                     <ul className="lxt-checks">
                       {(sel.guardrail?.checks || []).map((c: any, i: number) => (
-                        <li key={i} className={c.ok ? "ok" : "no"}>
+                        <li key={i} className={c.ok ? "ok" : "no"} title={c.name}>
                           <Icon name={c.ok ? "step-ok" : "step-err"} size={15} />
-                          <span>{c.name}</span>
+                          <span>{checkLabel(c.name)}</span>
                           {c.detail && <small>{c.detail}</small>}
                         </li>
                       ))}
@@ -349,8 +400,8 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
                             <Pill tone={r.approve ? "good" : "bad"}>{r.approve ? "批准" : "否决"}</Pill>
                           </div>
                           <div className="lxt-review-meta">
-                            {r.provider && <span>{({ "ivyea-agent": "IvyeaAgent", assistant: "全局兜底", deepseek: "DeepSeek", apimart: "Claude", fallback: "兜底", none: "不可用" } as any)[r.provider] || r.provider}</span>}
-                            <span>风险 <b className="dsx-num">{Math.round((r.risk_score ?? 1) * 100)}%</b></span>
+                            {r.provider && <span>{r.provider === "none" ? "不可用" : r.provider === "fallback" ? "IvyeaAgent" : agentLabel(r.provider)}</span>}
+                            <span>风险 <b className={"dsx-num lxt-risk is-" + riskTone(r.risk_score)}>{Math.round((r.risk_score ?? 1) * 100)}%</b></span>
                           </div>
                           {r.reasons && <div className="lxt-review-why">{r.reasons}</div>}
                         </div>
@@ -404,11 +455,20 @@ function fmtChange(c: any, cur?: Cur) {
   if (c.state) a.push(`状态 → ${c.state === "paused" ? "暂停" : c.state === "enabled" ? "开启" : c.state}`);
   return a.join(" / ") || "—";
 }
-function fmtState(o: any, cur?: Cur) {
-  if (!o) return "—";
-  const a = [];
-  if (o.state) a.push(o.state === "paused" ? "暂停" : o.state === "enabled" ? "开启" : o.state);
-  const [lbl, v] = numField(o);
-  if (v != null) a.push(`${lbl} ${fmtBudget(v, cur)}`);
-  return a.join(" · ") || "—";
+/** 改动拆成一行一个字段：标签 / 原值 / 新值 / 涨跌幅。 */
+function changeRows(before: any, change: any, cur?: Cur): { label: string; from: string; to: string; pct: number | null }[] {
+  if (!change) return [{ label: "改动", from: "—", to: "—", pct: null }];
+  const rows: { label: string; from: string; to: string; pct: number | null }[] = [];
+  const [lbl, v] = numField(change);
+  if (v != null) {
+    const [, old] = numField(before || {});
+    const o = old != null ? Number(old) : NaN, n = Number(v);
+    rows.push({ label: lbl, from: old != null ? fmtBudget(old, cur) : "—", to: fmtBudget(v, cur),
+                pct: Number.isFinite(o) && o > 0 && Number.isFinite(n) ? (n - o) / o * 100 : null });
+  }
+  if (change.state) {
+    const st = (x: any) => (x === "paused" ? "暂停" : x === "enabled" ? "开启" : x || "—");
+    rows.push({ label: "状态", from: st(before?.state), to: st(change.state), pct: null });
+  }
+  return rows.length ? rows : [{ label: "改动", from: "—", to: "—", pct: null }];
 }

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 from contextlib import asynccontextmanager
 from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
@@ -28,7 +29,8 @@ logger = logging.getLogger("ivyea.services.sorftime_service")
 
 _log = logging.getLogger(__name__)
 
-_SORFTIME_BASE = "https://mcp.sorftime.com"
+# 环境变量只给评测/内网代理用：指到一台说同样协议的服务
+_SORFTIME_BASE = os.getenv("IVYEA_OPS_SORFTIME_BASE", "https://mcp.sorftime.com").rstrip("/")
 
 _HEADERS = {
     "Content-Type": "application/json",
@@ -39,15 +41,25 @@ _TOOL_TIMEOUT = 30.0
 _CONN_TIMEOUT = 10.0
 
 
-def _url() -> str:
+def api_key() -> str:
+    """当前生效的 Sorftime Key（系统配置优先，其次环境变量）；没配返回空串。"""
     from app.core import hub_settings
-    key = str(hub_settings.get("sorftime_key") or _secret_env.get("SORFTIME_KEY", "")).strip()
+    return str(hub_settings.get("sorftime_key") or _secret_env.get("SORFTIME_KEY", "")).strip()
+
+
+def _url() -> str:
+    key = api_key()
     if not key:
         raise RuntimeError("Sorftime Key 未配置，请在系统配置 → 市场数据中保存后重试")
     return f"{_SORFTIME_BASE}?key={key}"
 
 
 _CAMEL_RE = re.compile(r"(?<!^)(?=[A-Z])")
+
+# 站点参数：IvyeaOps 全仓库把英国写成 UK（领星、界面都是），Sorftime 只认 GB ——
+# 传 UK 直接报 "An error occurred invoking …"（2026-12-02 实测），英国站的市场调研一直取不到数。
+_SITE_KEYS = ("amz_site", "keyword_support_site", "site", "amz_seller_site")
+_SITE_ALIASES = {"UK": "GB"}
 
 
 def normalize_args(arguments: Dict[str, Any]) -> Dict[str, Any]:
@@ -61,7 +73,12 @@ def normalize_args(arguments: Dict[str, Any]) -> Dict[str, Any]:
     the tool blow up server-side.  Normalising here means no call site can
     reintroduce the bug.
     """
-    return {_CAMEL_RE.sub("_", k).lower(): v for k, v in (arguments or {}).items()}
+    out = {_CAMEL_RE.sub("_", k).lower(): v for k, v in (arguments or {}).items()}
+    for key in _SITE_KEYS:
+        value = out.get(key)
+        if isinstance(value, str) and value.strip().upper() in _SITE_ALIASES:
+            out[key] = _SITE_ALIASES[value.strip().upper()]
+    return out
 
 
 async def _call_tool(
@@ -258,6 +275,32 @@ def summarize_for_prompt(data: Dict[str, Any], budget: int = 45000) -> str:
     return "{\n" + ",\n".join(parts) + "\n}"
 
 
+def flat_series(flat: Any) -> List[Tuple[str, float]]:
+    """Sorftime 的平铺时间序列 → [(日期, 值)]，按日期排序。
+
+    2026 年起趋势类接口（keyword_trend / product_trend / category_keywords）都改成
+    「期, 值, 期, 值…」交替的一维数组：期是 202507（月）或 20261101（日），可能是字符串
+    也可能是数字；值 -1 表示那一期没有数据，丢掉。
+    返回的日期统一成 YYYY-MM-01（月）或 YYYY-MM-DD（日）。认不出来的返回空列表 ——
+    调用方要把「拿到了数据却解析成空」当成格式变了来报（source_health.drift）。"""
+    out: List[Tuple[str, float]] = []
+    if not isinstance(flat, list):
+        return out
+    for i in range(0, len(flat) - 1, 2):
+        key = str(flat[i]).strip()
+        try:
+            value = float(str(flat[i + 1]).replace(",", ""))
+        except (TypeError, ValueError):
+            continue
+        if value < 0:
+            continue
+        if re.fullmatch(r"\d{6}", key):
+            out.append((f"{key[:4]}-{key[4:6]}-01", value))
+        elif re.fullmatch(r"\d{8}", key):
+            out.append((f"{key[:4]}-{key[4:6]}-{key[6:]}", value))
+    return sorted(out)
+
+
 def first_field(payload: Any, *names: str) -> str:
     """First non-empty value of ``names`` from a record or the first row."""
     for src in (record(payload), *rows(payload)[:1]):
@@ -436,8 +479,9 @@ async def asin_pipeline(
                        {"asin": asin, "amz_site": marketplace}, 2),
             _safe_call(client, "product_traffic_terms",
                        {"asin": asin, "amz_site": marketplace}, 3),
+            # 2026-12 起 page 必填，不传直接报参数错误
             _safe_call(client, "product_reviews",
-                       {"asin": asin, "amz_site": marketplace}, 4),
+                       {"asin": asin, "amz_site": marketplace, "page": 1}, 4),
             _safe_call(client, "product_variations",
                        {"asin": asin, "amz_site": marketplace}, 5),
         ]

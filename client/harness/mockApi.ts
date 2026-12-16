@@ -11,6 +11,11 @@
 // ⚠️ 只在 vite.harness.config.ts 这个入口里被引用，**不进产物包**。
 import axios from "axios";
 import { api } from "../src/api/client";
+// 选品分析：由 server 端真实引擎 + 测试样本跑出来的一份报告（harness/gen_selection_sample.py 生成），字段形状和后端一致。
+import SEL_SAMPLE from "./selection-sample.json";
+// 市场调研 / 打法推荐 / 深度分析：server 端真实统一报告引擎 + 录制的 Sorftime 返回跑出来的 9 份报告
+// （harness/gen_insight_sample.py 生成），字段形状和后端一致。
+import INS_SAMPLE from "./insight-sample.json";
 
 type Canned = Record<string, unknown>;
 
@@ -57,7 +62,7 @@ const TITLES = [
 ];
 const HOURS = [3, 3, 3, 4, 6, 8, 22, 22, 23, 26, 30, 96, 97, 98, 99];
 
-/** 字段名照抄 api/ivyeaAgent.ts 的 ConsoleSessionRow —— 猜字段名就等于又验了一遍空列表。 */
+/** 字段名照抄 api/consoleSessions.ts 的 ConsoleSessionRow —— 猜字段名就等于又验了一遍空列表。 */
 const SESSIONS = TITLES.map((title, i) => ({
   id: "s" + (i + 1),
   title,
@@ -86,6 +91,10 @@ const CLI_SESSIONS = [
   { id: "c2", title: "改名过的终端会话", preview: "看下 nginx 配置", turns: 3,
     updated: Math.floor((now - 27 * 3600_000) / 1000),
     workspace: "", owner: "admin", source: "cli", indexed: true, cwd: "/etc/nginx" },
+  // 外部智能体跑的任务台会话（ops 自己存，id 以 ext- 开头；字段照抄 agent_console._external_rows）
+  { id: "ext-claude-0a1b2c3d4e5f6789", title: "帮我看看这个 ASIN 的广告结构", preview: "帮我看看这个 ASIN 的广告结构",
+    turns: 2, updated: Math.floor((now - 2 * 3600_000) / 1000),
+    workspace: "", owner: "admin", source: "console", indexed: true, cwd: "", agent: "Claude Code" },
 ];
 
 /** 一轮真实形态的问答：有执行过程、有 markdown 正文、有表格和代码块。 */
@@ -215,7 +224,198 @@ const DEMO_PLAN = {
   set_qa: null,
 };
 
+/* ── 选品分析 ── */
+const SEL_SOURCE_CFG: Record<string, any> = {
+  helium10: {
+    primary: "helium10", primary_label: "Helium 10", unit: "次", units_label: "搜到商品月销", credit_left: 846,
+    cost: { base: 4, voc_each: 1, patents: 0, discover_page: 1 }, estimate: 12,
+    capabilities: ["discover", "resolve_asin", "market", "competitors", "keywords", "voc", "sourcing", "patents"]
+      .map((key) => ({ key, label: key, ok: !["sourcing", "patents"].includes(key) })),
+    notes: ["机会池是把销量靠前的商品按所属类目归并出来的，月销只算搜到的那些商品",
+            "没有类目销量的按月历史：类目趋势 / 同比空着，季节性看关键词搜索量历史", "没有 1688 货源和专利检索"],
+  },
+  xiyou: {
+    primary: "xiyou", primary_label: "西柚", unit: "积分", units_label: "类目月销", credit_left: 9637,
+    cost: { base: 153, voc_each: 0, patents: 0, discover_page: 20 }, estimate: 153,
+    capabilities: ["discover", "resolve_asin", "market", "competitors", "keywords", "voc", "sourcing", "patents", "category_insight"]
+      .map((key) => ({ key, label: key, ok: !["voc", "sourcing", "patents", "category_insight"].includes(key),
+                       option: key === "category_insight" ? "category_insight" : null })),
+    notes: ["机会池的月销是整个类目的（不只 Top100）", "没有买家声音：西柚的评价分析只有星级 / 评分数分布，不含评论内容",
+            "没有 1688 货源和专利检索"],
+    // 文案与 server/app/services/selection/sources.py 登记的一字不差（手机端排版按真实长度验）
+    options: [{ key: "category_insight", label: "类目洞察", cost: 550,
+                desc: "整个类目（不只 Top100）的品牌 / 商品集中度、新品份额、评分门槛、季节性，类目关键词改用按类目相关度的那份。每个类目先生成一次洞察资源（500 积分），再查五项（约 50 积分）" }],
+  },
+};
+const SEL_DONE: any = SEL_SAMPLE.job;
+const selMeta = (j: any) => { const { result: _r, report_md: _m, ...meta } = j; return meta; };
+const SEL_RUNNING: any = {
+  ...selMeta(SEL_DONE), id: "selrun000001", status: "running", title: "Silicone Baking Sheets", verdict: null, total: null,
+  finished_at: null, spent: 17, created_at: ago(0.02),
+  input: { ...SEL_DONE.input, node_id: "3743561", name: "Silicone Baking Sheets", keyword: "" },
+  steps: SEL_DONE.steps.map((st: any, i: number) => ({ ...st, status: i < 3 ? "ok" : i === 3 ? "running" : "pending", note: i < 3 ? st.note : "" })),
+};
+const SEL_FAILED: any = {
+  ...selMeta(SEL_DONE), id: "selfail00001", status: "failed", title: "Pastry Boards", verdict: null, total: null, spent: 2,
+  error: "类目报告和竞品列表都没取到，没法评估：category_report: 超时；category_products 超时", created_at: ago(30),
+  input: { ...SEL_DONE.input, node_id: "3736941", name: "Pastry Boards" },
+  steps: SEL_DONE.steps.map((st: any, i: number) => ({ ...st, status: i === 0 ? "error" : "skipped", note: i === 0 ? "超时" : "" })),
+};
+const SEL_DONE2: any = {
+  ...SEL_DONE, id: "seldone00002", title: "Pastry Mats", created_at: ago(48),
+  input: { ...SEL_DONE.input, node_id: "3736931", name: "Pastry Mats" },
+  verdict: "no", total: 48,
+  result: { ...SEL_DONE.result, input: { ...SEL_DONE.result.input, node_id: "3736931", name: "Pastry Mats" },
+    competition: { ...SEL_DONE.result.competition, amazon_share: 56.2, top3_product_share: 61.5 },
+    profit: { ...SEL_DONE.result.profit, margin: 8.4, unit_profit: 1.02, payback_months: 9.5 },
+    score: { ...SEL_DONE.result.score, total: 48, verdict: "no", verdict_text: "踩到红线，不建议立项",
+      red_lines: [{ key: "amazon_share", label: "亚马逊自营占比", value: "56.2%", threshold: "> 50%" },
+                  { key: "margin", label: "基准毛利率", value: "8.4%", threshold: "< 10%" }],
+      dims: SEL_DONE.result.score.dims.map((d: any) => ({ ...d, score: d.score == null ? null : Math.max(0, d.score - 22) })) } },
+};
+// 西柚 + 勾了「类目洞察」的一份：多一步「整个类目洞察」、报告多一张卡（数据由 gen_selection_sample.py 用真实函数排好）
+const SEL_XY: any = (() => {
+  const steps: any[] = [];
+  for (const st of SEL_DONE.steps) {
+    steps.push(st);
+    if (st.key === "competition") steps.push({ key: "insight", title: "整个类目洞察", status: "ok", note: "" });
+  }
+  return {
+    ...SEL_DONE, id: "selxiyou0001", title: "Baking Mats", source: "xiyou", source_label: "西柚", unit: "积分",
+    spent: 703, estimate: 703, created_at: ago(5), steps,
+    result: { ...SEL_DONE.result, source: "xiyou", source_label: "西柚", unit: "积分", spent: 703,
+      source_notes: SEL_SOURCE_CFG.xiyou.notes, category_insight: (SEL_SAMPLE as any).category_insight },
+  };
+})();
+const SEL_ALL: any[] = [SEL_RUNNING, SEL_XY, SEL_DONE, SEL_FAILED, SEL_DONE2];
+
+const INS_DONE: any[] = (INS_SAMPLE as any).jobs;
+const insMeta = (j: any) => { const { result: _r, report_md: _m, ...m } = j; return m; };
+// ?insrun=1：再加一份「还在跑」的市场调研（验进度视图 + 回到页面自动接上）
+const INS_RUNNING: any = (() => {
+  const base = INS_DONE.find((j) => j.kind === "market_keyword");
+  return { ...base, id: "insrun000001", status: "running", finished_at: null, verdict: null, spent: 9, title: "wireless earbuds · US",
+    params: { ...base.params, keyword: "wireless earbuds" }, created_at: "2026-12-02T09:30:00+00:00",
+    steps: base.steps.map((st: any, i: number) => ({ ...st, status: i < 2 ? "ok" : i === 2 ? "running" : "pending", note: i < 2 ? "已取到" : "" })),
+    result: null, report_md: "" };
+})();
+const insAll = () => (new URLSearchParams(location.search).get("insrun") === "1" ? [INS_RUNNING, ...INS_DONE] : INS_DONE);
+
+// 两个审计各一条「在跑」的历史：从历史打开就是运行态，点「停止」后下一拍轮询回 cancelled。
+const auditStop: Record<string, boolean> = {};
+const auditJob = (id: string, extra: Record<string, unknown>) => () => ({
+  job_id: id, marketplace: "US", created_at: "2026-12-03T10:51:20+00:00", started_at: "2026-12-03T10:51:21+00:00",
+  runner_pref: "auto", runner_used: "ivyea-agent", ...extra,
+  ...(auditStop[id]
+    ? { status: "cancelled", progress: "已停止", finished_at: "2026-12-03T10:52:00+00:00", error: "已手动停止（已经调用过的数据源点数不退）" }
+    : { status: "running", progress: "正在调用 mcp_call_tool…", finished_at: null, error: null }),
+});
+const ASIN_RUN = auditJob("audrun000001", { asin: "B07H9PZGSP", mode: "full" });
+const AD_RUN = auditJob("adrun0000001", { file_name: "sp_search_term_demo.xlsx", ad_type: "SP", date_range: "2026-11-01", row_count: 20,
+  goal: "profit", asin: "", protected_keywords: ["yoga mat"], product_notes: "", sources: [] });
+
 const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
+  // 「自动」= 跟随全局智能体（audit_runner._auto_label）；后端的标签原样显示
+  ["/amazon/audit/runners", { runners: [{ name: "auto", label: "跟随全局（IvyeaAgent）", available: true, auto_resolved_to: "ivyea-agent" },
+                                       { name: "ivyea-agent", label: "IvyeaAgent", available: true }] }],
+  // 契约见 server/app/services/audit_sources.options()
+  ["/amazon/audit/sources", { sources: [
+    { id: "", label: "全部已接的", ready: true, note: "" },
+    { id: "sorftime", label: "Sorftime", ready: true, note: "" },
+    { id: "helium10", label: "Helium 10", ready: true, note: "" },
+    { id: "xiyou", label: "西柚", ready: false, note: "到「系统配置 → 数据源」添加西柚（填 MCP Token）" },
+  ] }],
+  ["/amazon/audit/list", () => ({ items: [ASIN_RUN()], busy: !auditStop.audrun000001 })],
+  ["/amazon/audit/audrun000001", ASIN_RUN],
+  ["/amazon/audit/audrun000001/cancel", () => ((auditStop.audrun000001 = true), { cancelling: true })],
+  ["/ad-audit/list", () => ({ items: [AD_RUN()], busy: !auditStop.adrun0000001 })],
+  ["/ad-audit/adrun0000001", AD_RUN],
+  ["/ad-audit/adrun0000001/cancel", () => ((auditStop.adrun0000001 = true), { cancelling: true })],
+  // 深度分析的数据源选项：竞品反查 / Listing 改写三家都能选；其余只能 Sorftime，别家灰掉写原因
+  ["/insight/kinds", (() => {
+    const all = (only?: string) => [
+      { id: "sorftime", label: "Sorftime", unit: "点", ready: true, note: "" },
+      { id: "helium10", label: "Helium 10", unit: "次额度", ready: !only, note: only ? `这项分析${only}` : "" },
+      { id: "xiyou", label: "西柚", unit: "积分", ready: false,
+        note: only ? `这项分析${only}` : "到「系统配置 → 数据源」添加西柚（填 MCP Token）" },
+    ];
+    const k = (key: string, label: string, only?: string) => ({ key, label, group: "deep", steps: [], sources: all(only) });
+    return { configured: true, kinds: [
+      k("deep_keyword", "关键词竞争", "要 Sorftime 的关键词趋势和首页前 20 商品（Helium 10 / 西柚没有一一对应的数据）"),
+      k("deep_competitor", "竞品反查"), k("deep_traffic", "流量异动", "要 Sorftime 的按天销量 / 价格 / 排名走势"),
+      k("deep_reviews", "评论聚类", "要 Sorftime 的评论原文"), k("deep_listing", "Listing 改写"),
+    ] };
+  })()],
+  // 报告表单的三个选择器：没就绪的也要列出来并灰掉（e2e/keyword-strategy-form.mjs 钉住）
+  ["/insight/options", {
+    sources: [{ id: "sorftime", label: "Sorftime", ready: true, note: "", unit: "点" },
+              { id: "helium10", label: "Helium 10", ready: true, note: "", unit: "次额度" },
+              { id: "xiyou", label: "西柚", ready: false, note: "到「系统配置 → 数据源」添加西柚（填 MCP Token）", unit: "积分" }],
+    default_source: "sorftime", default_ready: "sorftime",
+    // 「全部已接的」会拿来核对数字的几家（server/routers/insight.options，ADR-0072）
+    cross_sources: [{ id: "sorftime", label: "Sorftime" }, { id: "custom:helium10", label: "Helium 10" }, { id: "custom:xydc-mcp", label: "西柚" }],
+    extra_sources: [{ id: "sif", label: "西柚", ready: true, note: "" },
+                    { id: "sellersprite", label: "卖家精灵", ready: false, note: "没配 API Key（系统配置 → 数据源）" }],
+    agents: [{ id: "ivyea", label: "Ivyea Agent", ready: true, note: "", current: true },
+             { id: "claude", label: "Claude Code", ready: true, note: "" },
+             { id: "codex", label: "Codex", ready: false, note: "本机没装 codex 命令" }],
+    current_agent: "ivyea",
+  }],
+  ["/insight/jobs", (url: string) => {
+    const q = new URLSearchParams(url.split("?")[1] || "");
+    const kinds = (q.get("kind") || "").split(",").filter(Boolean);
+    const group = q.get("group");
+    return insAll().filter((j) => (!kinds.length || kinds.includes(j.kind)) && (!group || j.group === group)).map(insMeta) as any;
+  }],
+  ["/insight/jobs/", (url: string) => {
+    const id = url.split("/")[3]?.split("?")[0];
+    return insAll().find((x) => x.id === id) ?? INS_DONE[0];
+  }],
+  // 契约见 server/app/services/selection/service.config：换数据源（?source=）额度、单位、能力、口径说明都跟着变
+  ["/selection/config", (url: string) => {
+    const base = {
+    primary: "sorftime", primary_label: "Sorftime",
+    capabilities: [
+      { key: "discover", label: "找细分市场（品类词 / 大类 / 条件海选）", ok: true },
+      { key: "market", label: "类目报告、24 个月趋势、长尾分层", ok: true },
+      { key: "competitors", label: "Top100 竞品", ok: true }, { key: "keywords", label: "关键词", ok: true },
+      { key: "voc", label: "竞品买家声音", ok: true }, { key: "sourcing", label: "1688 同款货源价", ok: true },
+      { key: "patents", label: "专利检索", ok: true },
+    ],
+    cross_sources: [{ id: "sorftime", label: "Sorftime" }, { id: "sif", label: "西柚" }, { id: "sellersprite", label: "卖家精灵" }], credit_left: 241197, running: 1,
+    // 契约见 server/app/services/selection/source_choice：第一项「全部已接的」（all_option），其余 options()
+    sources: [
+      { id: "all", label: "全部已接的", ready: true, note: "", cross: 3, primary_label: "Sorftime" },
+      { id: "sorftime", label: "Sorftime", ready: true, note: "" },
+      { id: "helium10", label: "Helium 10", ready: true, note: "" },
+      { id: "xiyou", label: "西柚", ready: true, note: "" },
+    ],
+    profile: SEL_DONE.input.profile, estimate: 91,
+    cost: { base: 23, voc_each: 1, patents: 60, discover_page: 1 },
+    currencies: { US: "USD", UK: "GBP", DE: "EUR", JP: "JPY", CA: "CAD" },
+    presets: [
+      { key: "steady", label: "稳健入门", desc: "价格适中、头部不垄断、自营少", filters: { price_min: 15, price_max: 60, top3_max: 50, amazon_max: 20, reviews_max: 1500, units_min: 3000 } },
+      { key: "newcomer", label: "新品友好", desc: "近 3 个月新品拿得到销量、评论门槛低", filters: { new_min: 10, reviews_max: 800, top3_max: 60 } },
+      { key: "bigmarket", label: "大盘资金型", desc: "体量大、客单高，适合有资金和供应链的团队", filters: { units_min: 50000, price_min: 30 } },
+    ],
+    filter_fields: [
+      { key: "price_min", label: "均价下限" }, { key: "price_max", label: "均价上限" },
+      { key: "units_min", label: "Top100 月销量下限" }, { key: "units_max", label: "Top100 月销量上限" },
+      { key: "top3_max", label: "头部 3 品销量占比上限 %" }, { key: "amazon_max", label: "自营占比上限 %" },
+      { key: "new_min", label: "近 3 个月新品销量占比下限 %" }, { key: "reviews_max", label: "平均评论数上限" },
+    ],
+    sites: ["US", "UK", "DE", "JP", "CA"],
+  };
+    const src = new URL(url, "http://x").searchParams.get("source") || "sorftime";
+    return { ...base, ...(SEL_SOURCE_CFG[src] || {}) };
+  }],
+  ["/selection/discover", { items: SEL_SAMPLE.candidates, warnings: [], spent: 1, source: "sorftime", keyword: "silicone baking mat" }],
+  ["/selection/jobs", () => SEL_ALL.map(selMeta)],
+  ["/selection/jobs/", (url: string) => {
+    const id = url.split("/")[3]?.split("?")[0];
+    const j = SEL_ALL.find((x) => x.id === id) ?? SEL_DONE;
+    return j.result ? j : { ...j, result: null, report_md: "" };
+  }],
   /* ── 运营驾驶舱 / 用户管理 ────────────────────────────────────────────────
      这几条以前没有，兜底的 `{}` 让 MarketTraffic 的 `items.filter` 直接把整页
      炸成「页面渲染出错」—— 于是驾驶舱和用户管理在验证台上根本画不出来，
@@ -251,16 +451,35 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     { keyword: "earbuds with mic", monthly_search: 9600, cpc: 0.86, score: 61, evidence_sales: null, related: true },
     { keyword: "cheap earbuds", monthly_search: 22100, cpc: 0.41, score: 44, evidence_sales: 900, related: false },
   ], ts: Date.now() }],
-  ["/home/watch-snapshots", []],
-  ["/home/watch", [
-    { id: "w1", asin: "B0CXXXX111", marketplace: "US", data_source: "sorftime", kind: "own", label: "自家主推", ts: 1780000000 },
-    { id: "w2", asin: "B0CYYYY222", marketplace: "US", data_source: "sorftime", kind: "competitor", label: "竞品 A", ts: 1780100000 },
-  ]],
+  // 竞品 / 自有 ASIN 表格：**七个竞品**才逼得出「超过一屏要能滚」；一半有图一半没有，
+  // 占位图和真图并排时的对齐才验得到。
+  ["/home/watch-snapshots", () => WATCH().map((w, i) => ({
+    ...w, ts: Date.now() - (i + 1) * 3600_000,
+    metrics: i === 6 ? {} : {
+      title: ["WOSODA 2 Pack Trail Cameras with Night Vision Motion Activated Waterproof 48MP",
+              "WOSPORTS Mini Trail Camera, 30MP 1080P HD Game Camera Motion Activated",
+              "SPYPOINT Flex-M Twin, Cellular Trail Camera, 28MP",
+              "MAXDONE Solar Trail Camera, 4K 64MP WiFi Bluetooth",
+              "GardePro E6 WiFi Trail Camera, Stable WiFi with App",
+              "Meidase P70 Trail Camera (Non-Cellular, Non-WiFi)",
+              ""][i] || null,
+      brand: ["WOSODA", "WOSPORTS", "SPYPOINT", "MAXDONE", "GardePro", "Meidase", ""][i] || null,
+      image: i % 2 === 0 ? "/ivyea-logo.png" : null,
+      price: [56.98, 19.19, 74.99, 51.29, 61.99, 46.99][i], bsr: [12, 55, 88, 140, 23, 61][i],
+      bsr_category: "Game & Trail Cameras", est_sales: [2047, 574, 3100, 2300, 1600, 436][i],
+      rating: [4.3, 4.1, 4.0, 4.3, 4.0, 4.3][i], review_count: [2948, 3561, 2800, 997, 5000, 857][i],
+      variations: [3, 0, 3, 4, 4, 2][i], coupon: i === 1 ? 1 : 0,
+    },
+  }))],
+  ["/home/watch", () => WATCH()],
   ["/home/alerts", [
-    { asin: "B0CYYYY222", marketplace: "US", kind: "competitor", label: "竞品 A",
-      metric: "price", from: 29.99, to: 24.99, diff: -5, ts: 1780300000 },
-    { asin: "B0CXXXX111", marketplace: "US", kind: "own", label: "自家主推",
-      metric: "bsr", from: 1820, to: 2540, diff: 720, ts: 1780310000 },
+    { asin: "B09WH71D3H", marketplace: "US", kind: "competitor", label: "", metric: "review_count", from: 2946, to: 2948, diff: 2, ts: 1780300000 },
+    { asin: "B081ZYLZSX", marketplace: "US", kind: "competitor", label: "", metric: "est_sales", from: 587, to: 574, diff: -13, ts: 1780300000 },
+    { asin: "B0D1TM82LK", marketplace: "US", kind: "competitor", label: "", metric: "est_sales", from: 2900, to: 3100, diff: 200, ts: 1780300000 },
+    { asin: "B0FDB6TS3P", marketplace: "US", kind: "competitor", label: "", metric: "review_count", from: 992, to: 997, diff: 5, ts: 1780300000 },
+    { asin: "B0CJ91FFSL", marketplace: "US", kind: "own", label: "", metric: "est_sales", from: 36, to: 38, diff: 2, ts: 1780310000 },
+    { asin: "B08VRDFSNL", marketplace: "US", kind: "competitor", label: "", metric: "price", from: 64.99, to: 61.99, diff: -3, ts: 1780310000 },
+    { asin: "B0D5LCW4SM", marketplace: "US", kind: "competitor", label: "", metric: "bsr", from: 70, to: 61, diff: -9, ts: 1780310000 },
   ]],
   /* ── 驾驶舱 · 促销日历 / 广告看板 ────────────────────────────────────────
      字段名照抄 api/cockpit.ts 的 interface。倒计时用**相对现在**的时刻生成，
@@ -471,11 +690,34 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
           hint: "AppId / AppSecret 不对或已在领星后台被重置：到领星开放平台核对后，在「领星工具 → 配置」重新填写。" }
       : { ok: true, error: "", checked_at: now / 1000, hint: "" },
   })],
-  ["/lingxing/read/sellers", { rows: [
+  // ?multi=1 —— 接了两个领星账号、每个账号底下几家店（卖家账号）× 多站点：验店铺选择器的分组
+  ["/lingxing/read/sellers", () => (new URLSearchParams(location.search).get("multi") === "1" ? { rows: [
+    { sid: 101, name: "Ivyea-US", account_name: "Ivyea", marketplace: "US", country: "US", currency: "USD", has_ads_setting: 1, erp_account: "main", erp_account_name: "主账号" },
+    { sid: 102, name: "Ivyea-CA", account_name: "Ivyea", marketplace: "CA", country: "CA", currency: "CAD", has_ads_setting: 1, erp_account: "main", erp_account_name: "主账号" },
+    { sid: 103, name: "欧洲-UK", account_name: "欧洲", marketplace: "UK", country: "UK", currency: "GBP", has_ads_setting: 1, erp_account: "main", erp_account_name: "主账号" },
+    { sid: 104, name: "欧洲-DE", account_name: "欧洲", marketplace: "DE", country: "DE", currency: "EUR", has_ads_setting: 0, erp_account: "main", erp_account_name: "主账号" },
+    { sid: 105, name: "欧洲-FR", account_name: "欧洲", marketplace: "FR", country: "FR", currency: "EUR", has_ads_setting: 0, erp_account: "main", erp_account_name: "主账号" },
+    { sid: 100000201, name: "Northpeak-US", account_name: "Northpeak", marketplace: "US", country: "US", currency: "USD", has_ads_setting: 1, erp_account: "b2", erp_account_name: "二号公司" },
+    { sid: 100000202, name: "Northpeak-JP", account_name: "Northpeak", marketplace: "JP", country: "JP", currency: "JPY", has_ads_setting: 1, erp_account: "b2", erp_account_name: "二号公司" },
+  ], count: 7, cached: false, synced_at: new Date(now).toISOString() } : { rows: [
     { sid: 101, name: "Ivyea-US", marketplace: "US", currency: "USD", has_ads_setting: 1 },
     { sid: 102, name: "Ivyea-UK", marketplace: "UK", currency: "GBP", has_ads_setting: 1 },
     { sid: 103, name: "Ivyea-DE", marketplace: "DE", currency: "EUR", has_ads_setting: 0 },
-  ], count: 3, cached: false, synced_at: new Date(now).toISOString() }],
+  ], count: 3, cached: false, synced_at: new Date(now).toISOString() })],
+  ["/lingxing/accounts", () => {
+    const multi = new URLSearchParams(location.search).get("multi") === "1";
+    const conn = (ok: boolean | null, error = "") => ({ ok, error, hint: ok === false ? "AppId / AppSecret 不对或已在领星后台被重置。" : "", checked_at: now / 1000 });
+    return { multi, providers: ["lingxing"], accounts: [
+      { id: "main", index: 0, name: multi ? "主账号" : "", provider: "lingxing", host: "https://openapi.lingxing.com", appid: "ak_8Fq2…", has_secret: true, enabled: true, primary: true, configured: true, connection: conn(true) },
+      ...(multi ? [
+        { id: "b2", index: 1, name: "二号公司", provider: "lingxing", host: "https://openapi.lingxing.com", appid: "ak_Zt7m…", has_secret: true, enabled: true, primary: false, configured: true, connection: conn(true) },
+        { id: "b3", index: 2, name: "代运营客户 A", provider: "lingxing", host: "https://openapi.lingxing.com", appid: "ak_Q0pd…", has_secret: true, enabled: false, primary: false, configured: true, connection: conn(false, "令牌接口错误 2001013: app authentication failed") },
+      ] : []),
+    ] };
+  }],
+  ["/data-sources/oauth/status", () => (new URLSearchParams(location.search).get("h10") === "1"
+    ? { connected: true, issuer: "https://h10api.pacvue.com/authhub/api/scenarios/mcp", scope: "mcp:tools", expires_at: now / 1000 + 3000, can_refresh: true, expired: false }
+    : { connected: false })],
   ["/lingxing/datasets", { datasets: [
     { key: "sellers", label: "店铺列表", group: "基础", params: [], columns: [
       { key: "sid", label: "SID" }, { key: "name", label: "店铺" },
@@ -537,7 +779,11 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/auth/me", () => (new URLSearchParams(location.search).get("as") === "user"
     ? { username: "zhang", role: "user", permissions: [] }
     : { username: "admin", role: "admin", permissions: [] })],
-  ["/setup/status", { needs_setup: false, checks: {} }],
+  // ?setup=1 —— 装成首次安装，进首启向导（连接那一步用的是系统配置同一套连接卡）。
+  ["/setup/status", () => (new URLSearchParams(location.search).get("setup") === "1"
+    ? { needs_setup: true, setup_done: false,
+        checks: { password_set: true, any_agent_found: true, agents: { "ivyea-agent": true }, image_set: false } }
+    : { needs_setup: false, checks: {} })],
   ["/setup/update-info", {
     current: "1.6.1", latest: "1.7.0", update_available: true,
     release_url: "", platform_update_supported: true, detail: "发现新版本 1.7.0",
@@ -887,14 +1133,9 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       ivyea_agent_url: "http://127.0.0.1:8765", ivyea_agent_auto_start: true,
       ivyea_agent_provider: "deepseek", ivyea_agent_model: "deepseek-v4-flash",
       ivyea_agent_api_key: "sk-demo-agent", ivyea_agent_base_url: "",
-      assistant_provider: "deepseek", assistant_model: "deepseek-v4-flash",
-      assistant_api_key: "sk-demo-assistant", assistant_base_url: "",
       vision_provider: "siliconflow", vision_model: "Qwen/Qwen3-VL-30B-A3B-Instruct",
       vision_api_key: "sk-demo-vision", vision_base_url: "https://api.siliconflow.cn/v1",
-      apimart_key: "sk-demo-apimart", apimart_base: "https://api.apimart.ai/v1",
-      image_model: "", image_api_key: "", image_base_url: "",
-      text_ai_providers: "ivyea-agent,deepseek,assistant",
-      vision_ai_providers: "apimart,openai,assistant",
+      image_model: "gpt-image-2", image_api_key: "sk-demo-image", image_base_url: "https://img.example.com/v1",
       // ?nocred=1 —— 装成"agent 那边配好了、ops 这边空着"，专验那条红字提示
       ...(new URLSearchParams(location.search).get("nocred") === "1"
         ? { alert_app_id: "", alert_app_secret: "" }
@@ -914,7 +1155,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       // 驾驶舱预热：开着，且 /cockpit/status 的 sync 段与这里一致
       cockpit_sync_enabled: true, cockpit_sync_minutes: 30, cockpit_sync_days: 7,
     },
-    secret_keys: ["apimart_key", "ivyea_agent_api_key", "vision_api_key", "alert_app_secret",
+    secret_keys: ["image_api_key", "ivyea_agent_api_key", "vision_api_key", "alert_app_secret",
                   "alert_webhook"],
   }],
   // 亚马逊官方 API。**故意给"凭据配好了、站点只配了一半"**：
@@ -922,9 +1163,13 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 每个字段旁边的「测试」。detail **必须够长**：短句在哪种排版下都好看，只有长句
   // 才逼得出结果条的换行 —— .hs-key-inline 那一档（密钥输入框和按钮挤在同一排）
   // 只剩几十像素给结果条，验的就是它到底会换行还是把这一排顶出去。
-  ["/settings/test", { ok: true, detail: "连通正常：api.apimart.ai，模型 gpt-image-2 可用（耗时 1.2s）" }],
+  ["/settings/test", { ok: true, detail: "连通正常：img.example.com，模型 gpt-image-2 可用（耗时 1.2s）" }],
   // 自定义 MCP 数据源。**故意给一条"配了一半"的**：勾了首页板块、能力只配了
   // ASIN 卡片 —— 半配态才验得到"哪些板块还点不亮"的提示，全配的话那行永远不出现。
+  // 交叉验证要「真配了两家以上」才出现 —— 默认给两家，?xc=1 改成只有一家，验「什么都不问」那一档
+  ["/data-sources/configured", () => (new URLSearchParams(location.search).get("xc") === "1"
+    ? { sources: [{ id: "sorftime", label: "Sorftime" }] }
+    : { sources: [{ id: "sorftime", label: "Sorftime" }, { id: "sellersprite", label: "卖家精灵" }] })],
   ["/data-sources", {
     sources: [{
       id: "myerp", name: "我的 ERP", enabled: true, transport: "http",
@@ -1103,7 +1348,8 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 键是 "/listing/..."（见 reply()：按 baseURL+url 匹配）。
   // 这里只铺到"能打开视觉步骤并看到一份方案"为止——目的就是验降级横幅这类
   // 只在特定状态下才出现的界面，它们此前在验证台里根本渲染不出来。
-  ["/listing/projects/p-demo/reference-images", { uploaded: [], scraped: [] }],
+  // ?lst=full：多张产品真值（带角色）+ 分析里的看图失败原因 + 文案里的竞品拆解
+  ["/listing/projects/p-demo/reference-images", () => (lstFull() ? LST_REFS_VIEW() : { uploaded: [], scraped: [] })],
   ["/listing/projects/p-demo/jobs", { active: null, jobs: [] }],
   ["/listing/projects/p-demo", () => ({
     id: "p-demo", asin: "B0DEMO0001", marketplace: "US", status: "planned",
@@ -1114,8 +1360,13 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       title: "便携旅行收纳箱", bullets: ["硬壳防摔", "可扩容 8L"], images: [],
       reference_images: ["/art/bg.png"], scrape_source: "sorftime",
       full_images_available: false, browser_available: false,
+      scrape_notes: ["Amazon 直连 5 次都被反爬拦截", "本机没装 Chrome / Chromium，跳过浏览器渲染"],
     }),
-    analysis_data: null, copy_result: null, copy_job_id: null,
+    analysis_data: lstFull() ? JSON.stringify({
+      ai_analysis: "{\"usp\": [\"硬壳防摔\"]}", image_insights: "图 1：白底正面，硬壳 + 双拉链。\n图 2：侧面厚度约 9cm。",
+      vision_label: "Claude Code 直接看", vision_errors: ["1 张图读取/下载失败，没参与看图"],
+    }) : null,
+    copy_result: lstFull() ? JSON.stringify(LST_COPY) : null, copy_job_id: null,
     creative_sets: JSON.stringify({ gallery: DEMO_PLAN }),
   })],
   ["/listing/projects", [{
@@ -1163,11 +1414,40 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     { path: "amazon/policy/eu-vat-jct-registration-and-filing-checklist.md", name: "欧盟 VAT / 日本 JCT 注册与申报核对清单", category: "policy", size: 6144, mtime: 1755321000, summary: "跨站点税务注册与申报" },
   ] }],
   ["/brain/uploads", { uploads: [] }],
-  ["/brain/chat/status", { configured: true, provider: "ivyea-agent", model: "deepseek-v4-pro" }],
+  // 与 brain_chat_service.chat_model_status 同形：home = 由知识库的家答，label 给人看
+  ["/brain/chat/status", { configured: true, home: true, label: "IvyeaAgent 内置知识库", provider: "ivyea-agent",
+                           model: "deepseek-v4-pro", mode: "native" }],
   ["/brain/overview", { ready: { db_ready: true, embed_ready: true, actions: [], hint: "" }, counts: {} }],
   // 服务器监控 / 资讯 / 分析工具：字段名照抄各自的 response model。
   // 这三个页面此前在验证台里整页崩溃 —— 那是 mock 缺字段，不是页面坏了；
   // 但也说明它们在真实降级场景下同样脆弱（见 CHANGELOG 的加固条目）。
+  // AI 额度（components/quota）。四家的状态照 2026-12-09 本机真跑的结果摆：
+  // Claude 正常两个窗口、Codex 登录失效、Antigravity 只有周窗口、Grok 没登录 —— 正常 / 出错两种卡都要看得到。
+  // 账号是虚构的（真实账号是用户的私人邮箱）。时间按「现在」往后推，倒计时才是活的。
+  ["/monitor/quota", () => {
+    const now = Date.now() / 1000;
+    const win = (key: string, label: string, used: number, inH: number, scope = "") =>
+      ({ key, label, used_pct: used, left_pct: Math.round((100 - used) * 100) / 100, resets_at: now + inH * 3600, scope });
+    return {
+      providers: [
+        { id: "claude", label: "Claude Code", status: "ok", plan: "Pro", account: "ab***@example.com", left_pct: 17,
+          windows: [win("session", "当前会话（5 小时）", 83, 2.6), win("weekly", "本周（全部模型）", 56, 129, "全部模型")],
+          fetched_at: now - 420, took_ms: 4800 },
+        { id: "codex", label: "Codex", status: "error", windows: [], left_pct: null, error_kind: "auth_expired",
+          error: "Codex 的登录失效了", next_step: "在服务器终端运行 codex login 重新登录",
+          raw: "failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 401 Unauthorized; content-type=application/json; body={\"error\":{\"message\":\"Could not parse your authentication token. Please try signing in again.\"}}",
+          fetched_at: now - 420, took_ms: 2700 },
+        { id: "antigravity", label: "Antigravity", status: "ok", plan: "", account: "", left_pct: 45.11,
+          windows: [win("weekly:gemini models", "本周 · Gemini Models", 54.89, 150.8, "Gemini 4 Hydrogen")],
+          fetched_at: now - 420, took_ms: 5700 },
+        { id: "grok", label: "Grok", status: "error", windows: [], left_pct: null, error_kind: "not_logged_in",
+          error: "Grok 没登录", next_step: "在服务器终端运行 grok login", raw: "Authentication required",
+          fetched_at: now - 420, took_ms: 8300 },
+      ],
+      refreshed_at: now - 420, next_at: now + 23 * 60, auto: true, thresholds: [20, 10, 5], interval_min: [20, 40],
+      low: [{ provider: "claude", key: "session", threshold: 20 }],
+    };
+  }],
   ["/monitor/snapshot", {
     cpu: { percent: 12.5, count: 2, load_1m: 0.4, load_5m: 0.3, load_15m: 0.2 },
     memory: { total: 3999997952, used: 2200000000, available: 1700000000, percent: 55.1, percent_used_raw: 58.2 },
@@ -1657,8 +1937,14 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         stores: [{ sid: 101, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 },
                  { sid: 102, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 }],
         rows: 5400, currency: "CNY", last_error: null },
-      stores: [{ sid: 101, name: "Ivyea-US", country: "US", currency: "USD" },
-               { sid: 102, name: "Ivyea-UK", country: "UK", currency: "GBP" }],
+      stores: new URLSearchParams(location.search).get("multi") === "1" ? [
+        { sid: 101, name: "Ivyea-US", country: "US", currency: "USD", group_name: "Ivyea", erp_name: "主账号" },
+        { sid: 102, name: "Ivyea-CA", country: "CA", currency: "CAD", group_name: "Ivyea", erp_name: "主账号" },
+        { sid: 103, name: "欧洲-UK", country: "UK", currency: "GBP", group_name: "欧洲", erp_name: "主账号" },
+        { sid: 104, name: "欧洲-DE", country: "DE", currency: "EUR", group_name: "欧洲", erp_name: "主账号" },
+        { sid: 100000201, name: "Northpeak-US", country: "US", currency: "USD", group_name: "Northpeak", erp_name: "二号公司" },
+      ] : [{ sid: 101, name: "Ivyea-US", country: "US", currency: "USD" },
+           { sid: 102, name: "Ivyea-UK", country: "UK", currency: "GBP" }],
     };
   }],
   ["/bi/sync", { ok: true }],
@@ -1674,9 +1960,14 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         acos: spend / adSales, tacos: spend / amount, roas: adSales / spend, ad_order_share: 0.4,
         margin: profit / amount, settled_margin: profit * 0.8 / amount, refund_rate: 0.028, buy_box: 0.94 };
     };
+    // ?bi=zero：同步开着但拉回来全是 0（生产上领星凭证失效时就是这样），比率类为 null
+    const zero = new URLSearchParams(location.search).get("bi") === "zero";
     const series = Array.from({ length: 30 }, (_, i) => {
-      const a = 9000 + Math.sin(i / 4) * 1400 + i * 60;
-      return { ...mk(a), day: day(30 - i), complete: i < 29, synced_stores: i < 29 ? 2 : 1 };
+      const a = zero ? 0 : 9000 + Math.sin(i / 4) * 1400 + i * 60;
+      // ?bi=neg：每 6 天有一天亏钱（订单毛利为负），验柱图的负值画法
+      const neg = new URLSearchParams(location.search).get("bi") === "neg" && i % 6 === 2
+        ? { predict_gross_profit: -a * 0.12, margin: -0.12 } : {};
+      return { ...mk(a), ...neg, day: day(30 - i), complete: i < 29, synced_stores: i < 29 ? 2 : 1 };
     });
     const prevSeries = Array.from({ length: 30 }, (_, i) => ({ ...mk(8200 + Math.cos(i / 5) * 900), day: day(60 - i), complete: true, synced_stores: 2 }));
     const sum = (arr: any[]) => mk(arr.reduce((s, d) => s + d.amount, 0));
@@ -1687,6 +1978,13 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     const asinRow = (asin: string, name: string, amount: number, delta: number) => ({
       ...mk(amount), sid: 101, store: "Ivyea-US", country: "US", asin, item_name: name, image: "",
       amount_prev: amount - delta, amount_delta: delta, amount_change: delta / (amount - delta) });
+    if (zero) {
+      const nul = (o: any) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" && !Number.isFinite(v) ? null : v]));
+      const zs = series.map(nul), zp = prevSeries.map((d) => nul({ ...mk(0), day: d.day, complete: true, synced_stores: 2 }));
+      return { start: day(30), end: day(1), currency: "CNY", totals: nul(mk(0)), prev: { start: day(60), end: day(31), totals: nul(mk(0)), series: zp },
+        series: zs, complete_days: 29, days: 30, stores: [{ ...nul(mk(0)), sid: 101, store: "Ivyea-US", country: "", amount_prev: 0, amount_delta: 0, amount_change: null }],
+        movers: { up: [], down: [] } };
+    }
     return {
       start: day(30), end: day(1), currency: "CNY", totals: sum(series),
       prev: { start: day(60), end: day(31), totals: sum(prevSeries), series: prevSeries },
@@ -1717,6 +2015,18 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
           ...base(amt as number, k as number), sid: 101, store: "Ivyea-US", country: "US", asin, parent_asin: asin,
           item_name: name, image: "", avg_star: 4.4, reviews_count: 812, cate_rank: 1820, afn_fulfillable_quantity: 320,
           available_days: 41, amount_prev: (amt as number) * 0.9, amount_delta: (amt as number) * 0.1, amount_change: 0.111 }));
+    // ?bi=many：30 行、标题长度和真实 listing 一样长 —— 量「一屏能看几行」和长标题省略用
+    if (new URLSearchParams(location.search).get("bi") === "many" && dim !== "store") {
+      const names = ["Collapsible Silicone Food Storage Containers with Airtight Lids, 6 Pack", "折叠台灯 暖光 三档调光 USB 充电 护眼阅读灯",
+        "Portable Neck Fan, Hands Free Bladeless Personal Fan, 4000mAh", "硅胶厨房铲 耐高温 不粘锅专用 一体成型 5 件套"];
+      const many = Array.from({ length: 30 }, (_, i) => {
+        const amt = Math.round(52000 / (1 + i * 0.35)); const asin = `B0DEMO${String(100 + i).padStart(4, "0")}`;
+        return { ...base(amt, i % 7 === 6 ? 2.2 : 1), sid: 101 + (i % 3), store: ["欧洲-UK", "欧洲-DE", "日本-JP"][i % 3], country: ["UK", "DE", "JP"][i % 3],
+          asin, parent_asin: asin, item_name: names[i % 4], image: "", avg_star: 4.4, reviews_count: 812, cate_rank: 1820,
+          afn_fulfillable_quantity: 320 - i * 7, available_days: 41, amount_prev: amt * 0.9, amount_delta: amt * 0.1, amount_change: 0.111 };
+      });
+      return { dim, total: 30, rows: many, currency: "CNY", start: "", end: "" };
+    }
     return { dim, total: rows.length, rows, currency: "CNY", start: "", end: "" };
   }],
   ["/inbox/read", { ok: true, added: 1 }],
@@ -1724,6 +2034,12 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/inbox", {
     unread: 4, errors: {},
     items: [
+      { id: "mail:m1", kind: "mail", level: "warn", title: "买家来信 · 产品问题：椅子到货一条腿弯了，要求换货",
+        body: "还剩 5 小时回复 · 订单 112-1234567-7654321 · 草稿已写好", ts: now - 19 * 3600000,
+        link: "/inbox?mail=m1", sticky: true, read: false },
+      { id: "mail:m2", kind: "mail", level: "info", title: "买家来信 · 物流：问包裹什么时候到",
+        body: "还剩 21 小时回复 · 订单 113-7654321-1234567", ts: now - 3 * 3600000,
+        link: "/inbox?mail=m2", sticky: true, read: false },
       { id: "conn:lingxing:x", kind: "connection", level: "crit", title: "领星连不上",
         body: "令牌接口错误 2001013: app authentication failed。AppId / AppSecret 不对或已在领星后台被重置：到领星开放平台核对后，在「领星工具 → 配置」重新填写。",
         ts: now - 600000, link: "/store?panel=config", sticky: true, read: false },
@@ -1731,6 +2047,9 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         body: "该词 ACOS 90% 纯烧钱，否定", ts: now - 3600000, link: "/store?tab=tickets&focus=t1", sticky: true, read: false },
       { id: "alert:1", kind: "alert", level: "warn", title: "自有 折叠台灯 · 大类排名变了", body: "1820 → 2540（US）",
         ts: now - 7200000, link: "/asin/B0DEMO0001?marketplace=US", read: false },
+      // 额度提醒：形状照 quota.service.inbox_items（剩 17% → 落在 20% 档）
+      { id: "quota:claude:session:556000:20", kind: "quota", level: "warn", title: "Claude Code 当前会话（5 小时）额度只剩 17%",
+        body: "约 2 小时 35 分后重置（12-10 01:30）。", ts: now - 420000, link: "/servmon#quota", sticky: false, read: false },
       { id: "run:1", kind: "schedule", level: "info", title: "定时任务「每日广告巡检」跑完了",
         body: "3 个活动 ACOS 超目标，建议降低 2 个关键词竞价。", ts: now - 86400000, link: "/schedules", read: false },
       { id: "alert:2", kind: "alert", level: "info", title: "竞品 B0DEMO0009 · 价格变了", body: "29.99 → 24.99（US）",
@@ -1795,6 +2114,16 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/help/doc/", (url: string) => ({
     markdown: `# ${url.split("/").pop()}\n\n这是验证台里的示例文档正文。\n\n- 一条\n- 两条\n`,
   })],
+  ["/settings/self-check", { ok: 5, err: 1, skip: 2, total: 8, results: [
+    { key: "ivyea_agent", label: "IvyeaAgent", status: "ok", detail: "127.0.0.1:8765 回复正常，用时 0.4 秒" },
+    { key: "brain", label: "主脑", status: "ok", detail: "deepseek-flash 回复正常" },
+    { key: "vision", label: "看图模型", status: "ok", detail: "Qwen3-VL 读图正常" },
+    { key: "image", label: "生图", status: "ok", detail: "接口可达" },
+    { key: "sorftime", label: "Sorftime", status: "ok", detail: "keyword_detail 返回正常" },
+    { key: "sellersprite", label: "卖家精灵", status: "err", detail: "secret-key 无效：到卖家精灵后台重新复制一份" },
+    { key: "feishu", label: "飞书告警", status: "skip", detail: "没配" },
+    { key: "search", label: "网页搜索", status: "skip", detail: "用内置的，不需要配" },
+  ] }],
   ["/settings/health", () => {
     const tier = Number(new URLSearchParams(location.search).get("vt") || 3) as 0 | 1 | 2 | 3;
     const label = { 1: "主脑直读", 2: "视觉旁路 · Qwen/Qwen3-VL-30B-A3B-Instruct",
@@ -1808,26 +2137,261 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     return {
       version: { ok: true, detail: "1.6.1" },
       ivyea_agent: { ok: true, detail: "127.0.0.1:8765" },
-      apimart: { ok: false, detail: "未配置" },
-      sorftime: { ok: true, detail: "已配置" },
+      image: { ok: true, detail: "已配置" },
+      sorftime: { ok: true, detail: "已配置（API Key 已设置）" },
+      sellersprite: { ok: true, detail: "已配置（API Key 已设置）" },
       ollama: { ok: false, detail: "未安装" },
       brain_root: { ok: true, detail: "~/.ivyea/knowledge" },
-      openai: { ok: false, detail: "未配置" },
       ai_chain: {
-        text: { ok: true, detail: "至少一个文本 AI 可用" },
-        global_fallback: { ok: true, detail: "已配置" },
+        text: { ok: true, detail: "主脑可用" },
         vision: { ok: tier > 0, tier, tier_label: label, detail },
-        chain_order: "ivyea-agent, deepseek, assistant",
       },
       runners: {
-        hermes: { ok: false, detail: "未安装" },
-        codex: { ok: false, detail: "未安装" },
-        claude: { ok: false, detail: "未安装" },
+        hermes: { ok: true, detail: "/root/.local/bin/hermes" },
+        codex: { ok: true, detail: "/usr/local/lib/node_modules/@openai/codex/bin/codex.js" },
+        claude: { ok: true, detail: "/root/.local/share/claude/versions/2.1.332/claude" },
+        kiro: { ok: false, detail: "未安装" },
       },
     };
   }],
+  // 买家来信（P2）。m1 是有草稿、快到期的；m2 刚收到还没起草。
+  ["/mail/detect", { supported: true, provider: "qq", label: "QQ 邮箱", via: "domain",
+    imap_host: "imap.qq.com", imap_port: 993, smtp_host: "smtp.qq.com", smtp_port: 465,
+    hint: "QQ 邮箱网页版 → 设置 → 账号 → 开启「IMAP/SMTP 服务」→ 按提示发短信后生成授权码。" }],
+  ["/mail/sync", { ok: true, added: 2, other: 37 }],
+  ["/mail/stats", { received: 12, classified: 12, open: 2, overdue_soon: 1, replied: 9, notices_high: 0,
+    last_sync: Date.now() / 1000 - 120, configured: true, last_error: { text: "", at: 0 } }],
+  ["/mail/messages/", (url: string) => {
+    const id = url.split("/mail/messages/")[1]?.split(/[/?]/)[0] || "m1";
+    return MAILS().find((m) => m.id === id) || MAILS()[0];
+  }],
+  ["/mail/messages", (url: string) => ({
+    items: MAILS().filter((m) => !url.includes("status=drafted") || m.status === "drafted"),
+  })],
+  // 自动化页（P3）。各种状态都给一个：正常 / 试运行 / 未启用 / 已停用 / 异常 / 被前置连接挡住。
+  ["/automation/runs/", (url: string) => {
+    const id = decodeURIComponent(url.split("/automation/runs/")[1]?.split(/[/?]/)[0] || "");
+    const run = AUTO().steps.flatMap((s: any) => s.runs).find((r: any) => r.id === id) as any;
+    return { ...(run || {}), report: run?.report || AUTO_REPORT, text: "", error: "" };
+  }],
+  ["/automation/steps/", (url: string) => {
+    const id = decodeURIComponent(url.split("/automation/steps/")[1]?.split(/[/?]/)[0] || "");
+    if (url.includes("/live")) return { report: AUTO_REPORT };
+    return AUTO().steps.find((x) => x.id === id) || AUTO().steps[0];
+  }],
+  ["/automation/overview", () => AUTO()],
+  // 连接中心。**五张卡故意各给一种状态**：已连接 / 出错（附下一步）/ 未连接 / 部分可用 /
+  // 未选群 —— 全绿的话，出错条、未连接的引导语、市场数据每一家的结果都渲染不到。
+  // ?cx=off：全新安装，五张全是「未连接」。
+  ["/connections/", (url: string) => {
+    const id = url.split("/connections/")[1]?.split("/")[0] || "";
+    return { ...(CONNS().find((c) => c.id === id) || CONNS()[0]), checked_at: Date.now() / 1000 };
+  }],
+  ["/connections", () => ({ items: CONNS(), checking: [] })],
+  // 系统配置 → 智能体。五家各给一种状态：全局就绪 / 就绪能看图 / 没登录 / 就绪但共享层没接 / 没装。
+  ["/global-agent/", (url: string) => {
+    const id = url.split("/global-agent/")[1]?.split("/")[0] || "";
+    if (url.includes("/shared")) return { connected: !!GA.shared[id], builtin: false };
+    if (url.includes("/probe")) {
+      return { agent: id, label: id, text: { ok: true, reply: "可用", seconds: 2.3 },
+               ...(id === "claude" || id === "antigravity" ? { vision: { ok: true, reply: "红色", seconds: 1.8 } } : {}) };
+    }
+    return {};
+  }],
+  ["/global-agent", () => GA_VIEW()],
+  // 任务台模型位（与后端 global_agent.console_brief 同形）：跟着 GA.current 变，验「切了智能体模型位马上变」
+  ["/ivyea-agent/console/agent", () => {
+    const cur = GA_VIEW().items.find((r) => r.selected)!;
+    const model = GA.models[cur.id] || String(cur.model || "");
+    return { agent: cur.id, label: cur.label, chip: model || cur.label, display: model ? `${cur.label} · ${model}` : cur.label,
+             per_turn_model: !!cur.capabilities.native_console, ready: cur.ready };
+  }],
   ["/health", { version: "1.6.1" }],
 ];
+
+/** 全局智能体假状态（选中谁、谁接了共享层），POST 会改它，验证台里切换才看得到效果。 */
+const GA = { current: "ivyea", shared: { claude: true, antigravity: false } as Record<string, boolean>,
+             models: {} as Record<string, string> };
+
+// AI 命令行多账号（components/quota/AccountsSection）。三个虚构账号：当前在用的快见底、一个剩得多（会被建议切过去）、
+// 一个登录失效。切换 / 添加都会改这份状态，点下去能看到真实的界面变化。?accts=0 = 还没添加过账号。
+const ACCT = (() => {
+  const now = Date.now() / 1000;
+  const win = (key: string, label: string, used: number, inH: number) =>
+    ({ key, label, used_pct: used, left_pct: 100 - used, resets_at: now + inH * 3600, scope: key === "weekly" ? "全部模型" : "" });
+  const ok = (s: number, w: number, sh: number, wh: number) => ({ id: "claude", label: "Claude Code", status: "ok", plan: "Pro",
+    windows: [win("session", "当前会话（5 小时）", s, sh), win("weekly", "本周（全部模型）", w, wh)], left_pct: 100 - Math.max(s, w), fetched_at: now - 300 });
+  const left = (q: any) => q?.status === "ok" ? Math.min(...q.windows.map((w: any) => w.left_pct)) : null;
+  const rows = [
+    { id: "a1b2c3d4", name: "", label: "ab***@example.com", email: "ab***@example.com", quota: ok(97, 64, 1.8, 40), added_at: now - 86400 * 9 },
+    { id: "e5f6a7b8", name: "二号", label: "二号", email: "cd***@example.com", quota: ok(4, 22, 4.9, 101), added_at: now - 86400 * 3 },
+    { id: "c9d0e1f2", name: "", label: "ef***@example.net", email: "ef***@example.net", added_at: now - 86400,
+      quota: { id: "claude", label: "Claude Code", status: "error", error_kind: "not_logged_in", windows: [], left_pct: null,
+               error: "这个账号的登录失效了", next_step: "点「重新登录」再登一次", fetched_at: now - 300 } },
+  ].map((r) => ({ ...r, quota_at: now - 300, usable_left: left(r.quota), limited_until: null as number | null }));
+  // ?accts=limit：一号刚撞上限、自动换到二号的样子
+  const limit = new URLSearchParams(location.search).get("accts") === "limit";
+  if (limit) rows[0] = { ...rows[0], quota: ok(100, 64, 1.8, 40), usable_left: 0, limited_until: now + 1.8 * 3600 };
+  return { active: limit ? "e5f6a7b8" : "a1b2c3d4", rows, auto: false, at: 5, resume: true, hook: false,
+           last: (limit ? { from: "a1b2c3d4", to: "e5f6a7b8", at: now - 120, auto: true, reason: "ab***@example.com 额度用完了",
+                            from_label: "ab***@example.com", to_label: "二号", reverted: false } : {}) as any,
+           empty: new URLSearchParams(location.search).get("accts") === "0" };
+})();
+
+function ACCT_VIEW() {
+  const rows = ACCT.empty ? [] : ACCT.rows.map((r) => ({ ...r, active: r.id === ACCT.active }));
+  const act = rows.find((r) => r.active);
+  const others = rows.filter((r) => !r.active && r.usable_left != null && r.usable_left > 30);
+  const suggest = act && (act.usable_left ?? 100) <= 20 && others.length
+    ? others.sort((a, b) => (b.usable_left ?? 0) - (a.usable_left ?? 0))[0].id : null;
+  return {
+    providers: [{ id: "claude", label: "Claude Code", unsupported: "", live: { label: "ab***@example.com", managed: !ACCT.empty },
+                  accounts: rows.sort((a, b) => Number(b.active) - Number(a.active)), active: act?.id || null,
+                  last_switch: ACCT.last, suggest, login_kind: "code", terminal_hook: ACCT.hook },
+                { id: "codex", label: "Codex", unsupported: "", live: null, accounts: [], active: null,
+                  last_switch: {}, suggest: null, login_kind: "device", terminal_hook: null }],
+    auto_switch: ACCT.auto, switch_at: ACCT.at, resume: ACCT.resume,
+    refreshed_at: Date.now() / 1000 - 300, next_at: 0, logins_open: 0,
+  };
+}
+
+function GA_VIEW() {
+  // 与后端 Capabilities.to_dict() 同形：随 ops 打包的那一家自带共享层 / 知识库 / 视觉链、模型在 ops 的 AI 模型里配
+  const caps = (vision: boolean, builtin = false) => ({ text: true, vision, tools: true, sessions: true, permissions: true,
+    questions: builtin, rewind: builtin, inject: builtin, native_skills: builtin, builtin_shared: builtin,
+    model_override: !builtin, native_console: builtin, native_knowledge: builtin, vision_chain: builtin });
+  const row = (id: string, label: string, over: Record<string, unknown>) => ({
+    id, label, installed: true, path: `/usr/local/bin/${id}`, version: "", logged_in: true, account: "", model: "",
+    ready: true, problem: "", fix: "", capabilities: caps(true), selected: GA.current === id,
+    model_override: GA.models[id] || "", shared_layer: id === "ivyea" ? true : null, ...over,
+  });
+  const items = [
+    row("ivyea", "IvyeaAgent", { version: "1.16.12", model: "deepseek-flash", capabilities: caps(true, true) }),
+    row("claude", "Claude Code", { version: "2.1.337", account: "Claude 账号" }),
+    row("codex", "Codex", { version: "0.142.5", logged_in: false, ready: false,
+                            problem: "装好了，还没登录", fix: "在服务器终端运行 codex login" }),
+    row("antigravity", "Antigravity", { version: "1.5.27" }),
+    row("hermes", "Hermes", { installed: false, ready: false, path: "", problem: "没安装", fix: "按 Hermes 官方说明安装",
+                              capabilities: caps(false) }),
+  ];
+  const cur = items.find((r) => r.selected)!;
+  const vision = cur.capabilities.vision_chain
+    ? { kind: "chain", tier: 2, label: "看图模型代看 · Qwen/Qwen3-VL-32B-Instruct", by: cur.label, agent: cur.id }
+    : { kind: "agent", tier: 1, label: `主脑直读 · ${cur.label}`, by: cur.label, agent: cur.id };
+  return { current: GA.current, items, vision };
+}
+
+function CONNS() {
+  const t = Date.now() / 1000 - 600;
+  const fresh = new URLSearchParams(location.search).get("cx") === "off";
+  const base = (id: string, name: string, pitch: string) => ({
+    id, name, pitch, state: "off", summary: "", detail: "", kind: "", kind_label: "", next: "", checked_at: 0,
+  });
+  const items = [
+    base("ai", "AI 模型", "全站 AI 都靠它：任务台、分析、写文案"),
+    base("lingxing", "领星", "广告、利润、库存数据从这里来"),
+    base("amazon", "亚马逊官方 API", "库存、订单、广告的一手数据"),
+    base("market", "市场数据", "Sorftime / SIF / 卖家精灵，做选品和调研"),
+    base("mail", "邮箱", "买家来信自动分类、起草回复，24 小时内回"),
+    base("feishu", "飞书", "告警、巡检卡片、在飞书里点按钮审批"),
+  ] as Record<string, unknown>[];
+  if (fresh) return items;
+  Object.assign(items[0], { state: "ok", summary: "DeepSeek · deepseek-v4-flash", detail: "回复正常，用时 1.4 秒", checked_at: t });
+  Object.assign(items[1], { state: "error", kind: "auth", kind_label: "凭证错误", checked_at: t,
+    next: "AppID / AppSecret 不对或已在领星后台被重置：到领星 ERP → 设置 → 开放接口核对后重新填。",
+    detail: "令牌接口错误 2001013: authentication failed" });
+  Object.assign(items[3], { state: "ok", summary: "Sorftime", detail: "卖家精灵 凭证错误", checked_at: t,
+    sources: [
+      { key: "sorftime_key", label: "Sorftime", ok: true, detail: "密钥有效（12 个工具可用）" },
+      { key: "sellersprite_key", label: "卖家精灵", ok: false, detail: "密钥不合法（卖家精灵 MCP 拒绝该 key）", kind: "auth", kind_label: "凭证错误" },
+    ] });
+  Object.assign(items[4], { state: "ok", summary: "shop@qq.com · 2 封待回复", detail: "近 30 天亚马逊来信 41 封", checked_at: t });
+  Object.assign(items[5], { state: "ok", summary: "已连接 · 服务器告警没配", checked_at: t - 86400,
+    detail: "飞书应用只配在 IvyeaAgent 那边：巡检卡片、审批、飞书对话正常；服务器 CPU 告警读的是这边，点开把同一个应用填进来。" });
+  return items;
+}
+
+const AUTO_REPORT = {
+  verdict: "act", headline: "2 个词值得看：搜索量在涨，前十还没被品牌占满", at: Date.now() / 1000 - 3 * 3600, new_count: 1,
+  stats: [{ label: "扫了", value: "3 个种子词", sub: "" }, { label: "候选词", value: "46", sub: "" }, { label: "过线", value: "2", sub: "" }],
+  items: [
+    { id: "kw:folding stool", title: "folding step stool", level: "high", group: "机会词", image: "", why: "四周搜索量涨 38%，前十里 6 个店铺评论不到 500 条。",
+      facts: [{ label: "月搜索量", value: "41,200" }, { label: "CPC", value: "$0.86" }, { label: "点击集中度", value: "31%" }], streak: 1, is_new: true,
+      actions: [{ type: "link", label: "看市场报告", to: "/market?mode=keyword&q=folding+step+stool" },
+        { type: "call", label: "加进监控", name: "watch.add", args: { asin: "B000000001" }, detail: "ASIN=B000000001" }] },
+    { id: "kw:foot rest", title: "under desk foot rest", level: "mid", group: "机会词", image: "", why: "搜索量平稳，广告位便宜。",
+      facts: [{ label: "月搜索量", value: "22,800" }, { label: "CPC", value: "$0.54" }], streak: 3, actions: [] },
+  ],
+  gone: ["desk organizer"], notes: ["1 个种子词没取到数据：接口超时"], tables: [], body: "", fix: "", fix_link: "", muted: 0,
+};
+
+function AUTO() {
+  const t = Date.now() / 1000;
+  const word: Record<string, string> = { normal: "正常", trial: "试运行", off: "未启用", stopped: "已停用", error: "异常" };
+  const run = (id: string, verdict: string, headline: string, ago: number, count = 0, report: unknown = null) =>
+    ({ id, at: t - ago, status: verdict === "error" ? "error" : "done", trigger: "scheduled", seconds: 11, headline, verdict, count, new: count ? 1 : 0, report });
+  const st = (id: string, lane: string, kind: string, name: string, desc: string, state: string, extra: Record<string, unknown> = {}) => ({
+    id, lane, kind, name, desc, writes: false, link: "", when: "", cron: "", state, state_word: word[state], done: null, pending: 0,
+    last_at: 0, last: null, note: "", blocked: "", toggle: true, runnable: true, running: false, progress: "", mode: null, runs: [] as any[],
+    params: [], muted: [], pending_items: [], ...extra,
+  });
+  const scan = run("r1", "act", AUTO_REPORT.headline, 3 * 3600, 2, AUTO_REPORT);
+  const patrol = run("r2", "nodata", "领星这几个店铺昨天没有广告数据", 5 * 3600);
+  const bad = run("r3", "error", "没跑成：领星凭证错误", 6 * 3600);
+  return {
+    lanes: [{ id: "market", name: "选品与市场" }, { id: "ads", name: "广告" }, { id: "inventory", name: "库存" },
+      { id: "service", name: "售后" }, { id: "custom", name: "自己写的" }, { id: "sync", name: "数据同步" }],
+    steps: [
+      st("category_scan", "market", "schedule", "每日类目机会扫描", "在你监控的关键词里找搜索量涨、竞争还不高的细分词和新品。", "normal",
+        { when: "每天 08:00", cron: "0 8 * * *", last: scan, runs: [scan], task_id: "t0", params: [{ key: "min_volume", label: "月搜索量至少", value: 5000, min: 0, max: 1000000, unit: "" }] }),
+      st("category_weekly", "market", "schedule", "每周类目周报", "监控的关键词和竞品上周有什么变化。", "normal", { when: "每周一 09:00", running: true, stoppable: true, progress: "正在看第 2 / 3 个词" }),
+      st("listing_watch", "market", "schedule", "自有 Listing 变动监控", "标题、主图、价格、Buy Box 被改或被跟卖时提醒。", "off", { when: "每天 10:00" }),
+      st("ad_patrol", "ads", "schedule", "每日广告巡检", "找出昨天花费高、没出单、超预算的活动和词。", "normal", { when: "每天 09:00", last: patrol, runs: [patrol] }),
+      st("neg_cleanup", "ads", "neg", "否词周清理", "规则引擎找出点击够多却 0 单的词，建否词工单。", "trial", { writes: true, mode: "trial", when: "每周一 10:00", pending: 3,
+        pending_items: [{ title: "否词 · cheap folding stool", link: "/store?tab=tickets", at: t - 3600 }] }),
+      st("lx_advisory", "ads", "flag", "领星自动建议", "每周按广告数据出调预算 / 暂停建议。", "stopped", { when: "每周一 09:00" }),
+      st("stock_alert", "inventory", "schedule", "每日库存预警", "快断货、该补货、压库龄的 SKU。", "error", { when: "每天 08:30", last: bad, runs: [bad], error: "领星凭证错误" }),
+      st("mail_sync", "service", "flag", "买家来信分类", "收亚马逊买家消息并分类。", "normal", { when: "每 5 分钟", pending: 2, last_at: t - 120 }),
+      st("bi_sync", "sync", "flag", "经营分析同步", "每天把领星的销售、广告、利润存到本机。", "off", { blocked: "先连领星", toggle: false, runnable: false }),
+    ],
+    header: { running: [{ label: "每周类目周报", link: "/automation?step=category_weekly", progress: "正在看第 2 / 3 个词" }], running_count: 1,
+      enabled: 6, act: 1, done_today: 9, pending: 6, pending_by: { approvals: 1, tickets: 3, mail: 2 } },
+    generated_at: t,
+  };
+}
+
+function WATCH() {
+  const asins = ["B09WH71D3H", "B081ZYLZSX", "B0D1TM82LK", "B0FDB6TS3P", "B08VRDFSNL", "B0D5LCW4SM", "B0NEWASIN1"];
+  return asins.map((asin, i) => ({ id: "w" + i, asin, marketplace: "US", data_source: "sorftime",
+    kind: "competitor", label: "", ts: 1780000000 + i }));
+}
+
+function MAILS() {
+  const t = Date.now() / 1000;
+  const body1 = "Order ID: 112-1234567-7654321\n------------- Begin message -------------\n"
+    + "Hi, the camping chair arrived today but one of the legs is bent and it wobbles when I sit on it. "
+    + "Can you send me a replacement? I really like the color.\n------------- End message -------------\n"
+    + "To respond to this customer, please reply to this e-mail or visit your seller account.";
+  return [
+    { id: "m1", kind: "buyer", from_addr: "q7x9@marketplace.amazon.com", from_name: "Jane - Amazon Marketplace",
+      reply_to: "q7x9@marketplace.amazon.com", subject: "Inquiry from Amazon customer Jane (Order: 112-1234567-7654321)",
+      received_at: t - 19 * 3600, deadline: t + 5 * 3600, order_id: "112-1234567-7654321", asin: "",
+      category: "产品问题", urgency: "normal", summary: "椅子到货一条腿弯了，要求换货", classified_by: "ai",
+      status: "drafted", drafted_at: t - 600, replied_at: 0, replied_by: "", body: body1,
+      buyer_text: "Hi, the camping chair arrived today but one of the legs is bent and it wobbles when I sit on it. Can you send me a replacement? I really like the color.",
+      draft: "Hi Jane,\n\nThank you for letting us know, and we're sorry the chair arrived with a bent leg. "
+        + "We'll send you a replacement right away at no cost — you don't need to return the damaged one.\n\n"
+        + "You'll receive a shipping confirmation once it's on the way.\n\nBest regards,\nCustomer Service" },
+    { id: "m2", kind: "buyer", from_addr: "k2m4@marketplace.amazon.com", from_name: "Tom - Amazon Marketplace",
+      reply_to: "k2m4@marketplace.amazon.com", subject: "Inquiry from Amazon customer Tom",
+      received_at: t - 3 * 3600, deadline: t + 21 * 3600, order_id: "113-7654321-1234567", asin: "",
+      category: "物流", urgency: "normal", summary: "问包裹什么时候到", classified_by: "rule",
+      status: "classified", drafted_at: 0, replied_at: 0, replied_by: "", draft: "",
+      body: "Where is my package? Tracking hasn't updated for 3 days.", buyer_text: "Where is my package? Tracking hasn't updated for 3 days." },
+  ];
+}
+
+/** 选品换成 Helium 10 / 西柚时配置里变的那几项（数字照后端 sources.REGISTRY / cost_rules） */
 
 function match(url: string): Canned {
   const hit = ROUTES
@@ -1874,6 +2438,45 @@ const injected: { id: string; text: string }[] = [];
  */
 const stopped = { at: 0 };
 
+// ── Listing ?lst=full ─────────────────────────────────────────────────────
+const lstFull = () => new URLSearchParams(location.search).get("lst") === "full";
+const LST_ROLES: Record<string, string> = {
+  primary: "主图", angle: "角度", detail: "细节", package: "包装",
+  in_use: "使用中", scale: "尺寸", other: "其他",
+};
+const LST = { roles: { "white.png": "primary", "side.png": "angle", "zip.png": "other" } as Record<string, string> };
+function LST_REFS_VIEW() {
+  return {
+    scraped: [], white_product_source: "/api/listing/images/p-demo/white.png", roles: LST_ROLES,
+    uploaded: Object.entries(LST.roles).map(([filename, role]) => ({
+      filename, url: "/art/bg.png", white_ready: role === "primary", role })),
+  };
+}
+const LST_COPY = {
+  rationale: "标题只写它是什么，防摔/扩容挪到商品亮点。",
+  titles: ["Hard Shell Travel Organizer Case, Expandable 8L Packing Cube for Carry-On"],
+  highlights: "Shockproof Hard Shell, Expands to 8L, Water-Resistant Zipper, Fits Carry-On, 2 Mesh Pockets",
+  bullets_a: ["[DROP-PROOF SHELL]: keeps chargers safe"], compliance_notes: [],
+  competitor: {
+    available: true,
+    competitors: [
+      { asin: "B0COMP0001", title: "Travel Organizer Bag Electronics Cable Organizer Case Waterproof Double Layer Portable Storage Bag for Cords Chargers Phone USB SD Card",
+        bullets: ["DOUBLE LAYER: lots of room"], image_notes: "图 1 白底；图 2 信息图标出 12 个格子；图 3 场景：背包里。",
+        structure: { title_len: 131, title_over_limit: true, bullet_count: 5, bullets_with_header: 5, bullet_avg_len: 210 } },
+      { asin: "B0COMP0002", title: "Hard Travel Case for Cables", bullets: ["fits all cables"],
+        structure: { title_len: 27, title_over_limit: false, bullet_count: 5, bullets_with_header: 0, bullet_avg_len: 96 } },
+    ],
+    common_terms: [{ term: "travel", competitors: 2 }, { term: "case", competitors: 2 }, { term: "cable", competitors: 2 }],
+    teardown: {
+      competitors: [{ asin: "B0COMP0001", title_formula: "品类+用途+材质+结构+适配清单", angles: ["容量大"], weaknesses: ["标题 131 字符，新规下会被截"] }],
+      shared_playbook: ["都在拼容量和格子数"], gaps: ["没人讲抗摔（硬壳 vs 软包）", "没人给出扩容后的尺寸"],
+      title_advice: "前 60 字符放 Hard Shell + Travel Organizer，别堆适配清单",
+      highlights_advice: "放 Shockproof / Expandable 8L / Water-Resistant 这些标题放不下的词",
+    },
+    errors: ["B0COMP0003 商品页没抓到（亚马逊反爬或页面结构变了），这一家的文案没拆"],
+  },
+};
+
 /** 装上假适配器。必须在 render 之前调用。 */
 export function installMockApi(): void {
   const reply = (config: { url?: string; baseURL?: string; data?: unknown }) => {
@@ -1884,8 +2487,60 @@ export function installMockApi(): void {
     const full = base + (config.url || "");
     let body: any = {};
     try { body = JSON.parse(String(config.data || "{}")); } catch { /* 非 JSON 请求 */ }
+    const post = String((config as any).method).toLowerCase() === "post";
     return {
-      data: full.startsWith("/ivyea-agent/chat/inject")
+      data: full === "/insight/estimate"
+        ? { estimate: (INS_DONE.find((j) => j.kind === body.kind) || INS_DONE[0]).estimate }
+        : full === "/insight/jobs" && post
+        // 开新报告：回同类那份已跑完的样本（页面接着去取，直接看到报告）；请求体留给 e2e 核对
+        ? ((window as any).__lastInsightStart = body, insMeta(INS_DONE.find((j) => j.kind === body.kind && (body.kind !== "playbook" || j.params.mode === (body.params?.mode || "keyword"))) || INS_DONE[0]))
+        : full === "/selection/jobs" && post
+        ? { ...selMeta(SEL_RUNNING), id: "selnew000001", title: body.name || body.node_id, status: "queued",
+            steps: SEL_RUNNING.steps.map((st: any) => ({ ...st, status: "pending", note: "" })) }
+        : /^\/listing\/projects\/p-demo\/uploaded-image\/[^/]+\/role$/.test(full) && post
+        ? (() => {
+            const name = decodeURIComponent(full.split("/")[5]);
+            const role = String(body.role || "other");
+            if (role === "primary") for (const k of Object.keys(LST.roles)) if (LST.roles[k] === "primary") LST.roles[k] = "angle";
+            LST.roles[name] = role;
+            return LST_REFS_VIEW();
+          })()
+        : /^\/monitor\/accounts\/[a-z]+\/[a-z0-9]+\/switch$/.test(full) && post
+        ? (() => {
+            const id = full.split("/")[4];
+            const from = ACCT.rows.find((r) => r.id === ACCT.active), to = ACCT.rows.find((r) => r.id === id);
+            ACCT.last = { from: ACCT.active, to: id, at: Date.now() / 1000, auto: false, reason: "",
+                          from_label: from?.label || "", to_label: to?.label || "", reverted: false };
+            ACCT.active = id;
+            return ACCT_VIEW();
+          })()
+        : /^\/monitor\/accounts\/[a-z]+\/terminal-hook$/.test(full) && post
+        ? ((ACCT.hook = !!body.on), ACCT_VIEW())
+        : /^\/monitor\/accounts\/codex\/login$/.test(full) && post
+        ? (body.login_id
+            ? { ...ACCT_VIEW(), pending: true }
+            : { login_id: "demo-device", kind: "device", url: "https://auth.openai.com/codex/device", user_code: "3H8O-7X9YU",
+                hint: "登录页说不支持设备码登录的话，先到 ChatGPT 的「设置 → 安全」里打开 Codex 的设备码授权。" })
+        : /^\/monitor\/accounts\/[a-z]+\/login$/.test(full) && post
+        ? (body.code
+            ? (() => { ACCT.empty = false; const id = "f3a4b5c6";
+                       ACCT.rows.push({ ...ACCT.rows[1], id, name: body.name || "", label: body.name || "gh***@example.com",
+                                        email: "gh***@example.com", added_at: Date.now() / 1000 });
+                       return { ...ACCT_VIEW(), added: id, same_as_live: false }; })()
+            : { login_id: "demo-login", url: "https://claude.ai/oauth/authorize?code=true&client_id=demo&state=demo" })
+        : full === "/monitor/accounts/settings" && post
+        ? ((ACCT.auto = body.auto ?? ACCT.auto), (ACCT.at = body.at_left ?? ACCT.at), (ACCT.resume = body.resume ?? ACCT.resume), ACCT_VIEW())
+        : full.startsWith("/monitor/accounts")
+        ? ACCT_VIEW()
+        : full === "/global-agent/select" && post
+        ? ((GA.current = String(body.agent || "ivyea")), (GA.shared[GA.current] = true), { selected: GA.current,
+            shared_layer: GA.current === "ivyea" ? null : { connected: true }, overview: GA_VIEW() })
+        : /^\/global-agent\/[a-z]+\/(connect|disconnect)$/.test(full) && post
+        ? (() => { const [, , id, act] = full.split("/"); GA.shared[id] = act === "connect";
+                   return { connected: GA.shared[id], builtin: false }; })()
+        : /^\/global-agent\/[a-z]+\/model$/.test(full) && post
+        ? (() => { const id = full.split("/")[2]; GA.models[id] = String(body.model || ""); return { agent: id, model: body.model }; })()
+        : full.startsWith("/ivyea-agent/chat/inject")
         ? (() => {
             const item = { id: "inj-" + (injected.length + 1), text: String(body.text || "") };
             injected.push(item);
@@ -2315,6 +2970,46 @@ export function installMockApi(): void {
               `2026-${String(i + 1).padStart(2, "0")} search volume ${Math.round(40000 + Math.sin(i / 2 + seed) * 12000 + i * 900)}`) } },
           };
       return Promise.resolve(new Response(JSON.stringify(json), { status: 200, headers: { "content-type": "application/json" } }));
+    }
+    // 市场调研 / 打法推荐：一条会跑一阵的流，带交叉验证的进度和对比表（表的格式照抄 cross_source.to_markdown）
+    if (url.startsWith("/api/market/research") || url.startsWith("/api/playbook/generate")) {
+      const body = JSON.parse(String(init?.body || "{}"));
+      const cross: string[] = body.cross_sources || [];
+      const enc = new TextEncoder();
+      const beat = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      return Promise.resolve(new Response(new ReadableStream({
+        async start(ctrl) {
+          const send = (o: unknown) => ctrl.enqueue(enc.encode(`data: ${JSON.stringify(o)}\n\n`));
+          const labels = ["Sorftime", ...(cross.length ? ["卖家精灵"] : [])];
+          send({ type: "source", requested: body.data_source, actual: body.data_source,
+                 label: cross.length ? "Sorftime · 交叉验证 卖家精灵" : "Sorftime", cross: cross.length ? ["sorftime", ...cross] : [] });
+          send({ type: "phase", phase: "collecting" });
+          if (cross.length) send({ type: "crosscheck", phase: "start", sources: labels });
+          for (let i = 1; i <= 4; i++) {
+            await beat(500);
+            send({ type: "progress", step: ["keyword_detail", "keyword_trend", "keyword_extends", "category_report"][i - 1], done: i, total: 4 });
+            if (cross.length && i === 2) send({ type: "crosscheck", phase: "source", source: "卖家精灵", ok: true });
+            if (cross.length && i === 3) send({ type: "crosscheck", phase: "source", source: "Sorftime", ok: true });
+          }
+          if (cross.length) {
+            send({ type: "token", provider: "ivyea-ops", text:
+              "## 多源交叉验证\n\n同一组核心指标，2 家数据源各取一遍，程序直接比对（不经过 AI）。\n\n" +
+              "| 指标 | Sorftime | 卖家精灵 | 一致性 |\n|---|---:|---:|---|\n" +
+              "| 月搜索量 | 41,200 | 39,000 | 一致（差 6%） |\n| 类目月销量 | 120,000 | 92,000 | 有出入（差 26%） |\n" +
+              "| 类目均价 | 26.40 | 39.90 | 差异大（差 41%） |\n| 建议 CPC | 1.25 | 1.10 | 有出入（差 13%） |\n| 搜索结果竞品数 | 3,500 | — | 只有一家 |\n\n" +
+              "**结论**：能对上的 4 项里，1 项一致、2 项有出入、1 项差异大。差异大的指标下文会把各家的数都列出来，不只用一家。\n\n" +
+              "> 各家的统计口径和更新时间不同，10% 以内的出入属正常。\n\n---\n\n" });
+            send({ type: "crosscheck", phase: "done", counts: { agree: 1, differ: 2, diverge: 1 }, compared: 4 });
+          }
+          send({ type: "phase", phase: "synthesizing" });
+          for (const t of ["## 一、市场概况\n\n", "月搜索量约 4 万，两家数据一致；", "类目均价 Sorftime 26.4 美元、卖家精灵 39.9 美元，差异大，定价结论需谨慎。\n"]) {
+            await beat(400); send({ type: "token", provider: "ivyea-agent", text: t });
+          }
+          send({ type: "done", provider: "ivyea-agent", elapsed_s: 12.3, data_source: body.data_source,
+                 data_source_label: cross.length ? "Sorftime · 交叉验证 卖家精灵" : "Sorftime", cross });
+          ctrl.close();
+        },
+      }), { status: 200, headers: { "content-type": "text/event-stream" } }));
     }
     if (url.startsWith("/api/")) {
       return Promise.resolve(new Response(JSON.stringify(match(url.slice(4))), {

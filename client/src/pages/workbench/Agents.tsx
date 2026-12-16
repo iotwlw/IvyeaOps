@@ -8,6 +8,8 @@ import { useEffect, useRef, Component, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import AgentsApp from '../../agents/App';
 import { applyIvyeaOpsTheme } from '../../agents/utils/ivyeaOpsTheme';
+import { DEFAULT_THEME } from '../../lib/themes';
+import { isChunkLoadError } from '../../lib/lazyRetry';
 import '../../agents/index.css';
 
 class CcuiBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
@@ -16,9 +18,17 @@ class CcuiBoundary extends Component<{ children: ReactNode }, { err: Error | nul
   componentDidCatch(err: Error) { console.error('[Agents render error]', err); }
   render() {
     if (this.state.err) {
+      if (isChunkLoadError(this.state.err)) {
+        return (
+          <div style={{ padding: 24, fontSize: "var(--fs-13)", lineHeight: 1.7 }}>
+            <div style={{ marginBottom: 8 }}>页面没加载完整：网络不稳或刚更新了版本，刷新一下即可。</div>
+            <button className="tbtn" onClick={() => window.location.reload()}>↻ 刷新页面</button>
+          </div>
+        );
+      }
       return (
         <pre style={{ padding: 16, margin: 0, color: '#ff9090', whiteSpace: 'pre-wrap', fontSize: "var(--fs-12)", lineHeight: 1.5, overflow: 'auto', height: '100%', fontFamily: 'monospace' }}>
-          {'Agents 渲染错误:\n\n' + this.state.err.message + '\n\n' + (this.state.err.stack || '')}
+          {'这一页出错了：\n\n' + this.state.err.message + '\n\n' + (this.state.err.stack || '')}
         </pre>
       );
     }
@@ -49,13 +59,13 @@ export default function Agents() {
 
     // 主题:初始注入 ops 当前主题,并监听 ops 主题切换 —— 注入到 #agents-root 容器
     const syncTheme = () => {
-      const theme = localStorage.getItem('ivyea-ops.theme') || 'dark';
+      const theme = document.documentElement.dataset.theme || localStorage.getItem('ivyea-ops.theme') || DEFAULT_THEME;
       applyIvyeaOpsTheme(theme, host);
     };
     syncTheme();
     const onThemeChange = (e: Event) => {
       const t = (e as CustomEvent<string>).detail;
-      applyIvyeaOpsTheme(typeof t === 'string' ? t : (localStorage.getItem('ivyea-ops.theme') || 'dark'), host);
+      applyIvyeaOpsTheme(typeof t === 'string' ? t : (document.documentElement.dataset.theme || localStorage.getItem('ivyea-ops.theme') || DEFAULT_THEME), host);
     };
     window.addEventListener('ivyea-ops:theme-changed', onThemeChange);
 

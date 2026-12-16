@@ -7,6 +7,7 @@
 * ASIN 异动（价格 / 排名 / 评论数变了）—— 市场看板顶上那一条
 * 定时任务跑完或跑挂了 —— 定时任务页里点开历史才看得到
 * 数据源连不上（这次领星就是）—— 哪儿都不说，面板静静地空着
+* AI 命令行的订阅额度快用完了 —— 服务器监控 → AI 额度
 
 这里只做**聚合与已读**，不复制任何一份数据：每次打开都从各自的真相源现读。
 各来源读失败互不影响 —— 收件箱本身不能因为某一路坏了就打不开。
@@ -28,10 +29,6 @@ logger = logging.getLogger("ivyea.services.inbox")
 _READ_CAP = 3000
 #: 异动和定时任务结果只看这么久以内的。
 _RECENT_S = 7 * 86400
-
-_METRIC_ZH = {"price": "价格", "bsr": "大类排名", "est_sales": "预估月销",
-              "rating": "评分", "review_count": "评论数", "inventory": "库存"}
-
 
 def _h(*parts: Any) -> str:
     return hashlib.sha1("|".join(str(p) for p in parts).encode("utf-8")).hexdigest()[:12]
@@ -114,6 +111,8 @@ def _tickets() -> List[Dict[str, Any]]:
             "ts": _ms(t.get("created_at")) or int(time.time() * 1000),
             "link": f"/store?tab=tickets&focus={t.get('id')}",
             "sticky": True,
+            # 哪个自动化环节产生的（auto:neg_cleanup / run:<id> / manual）——自动化页按它数「待人工」
+            "source": str(t.get("source") or ""),
         })
     return out
 
@@ -154,35 +153,49 @@ def _connections(is_admin: bool) -> List[Dict[str, Any]]:
     return out
 
 
-def _alerts() -> List[Dict[str, Any]]:
-    from app.routers import home
-    out = []
-    cutoff = (time.time() - _RECENT_S) * 1000
-    for src in ("sorftime", "sellersprite"):
-        try:
-            rows = home.alerts(data_source=src, _user="inbox")
-        except Exception:   # noqa: BLE001 — 某个数据源没配过，跳过即可
-            continue
-        for a in rows:
-            ts = _ms(a.get("ts"))
-            if ts and ts < cutoff:
-                continue
-            metric = str(a.get("metric") or "")
-            asin = str(a.get("asin") or "")
-            own = a.get("kind") == "own"
-            out.append({
-                "id": f"alert:{src}:{asin}:{a.get('marketplace')}:{metric}:{ts}",
-                "kind": "alert", "level": "warn" if own else "info",
-                "title": f"{'自有' if own else '竞品'} {a.get('label') or asin} · {_METRIC_ZH.get(metric, metric)}变了",
-                "body": f"{a.get('from')} → {a.get('to')}（{a.get('marketplace')}）",
-                "ts": ts,
-                "link": f"/asin/{asin}?marketplace={a.get('marketplace') or ''}",
-            })
+def _source_health() -> List[Dict[str, Any]]:
+    """数据源接口变了（契约比对 / 金丝雀 / 运行时解析为空，见 source_health）。一家一条，
+    id 跟着问题集合走：关掉以后又出了新问题会重新冒出来。"""
+    from app.services import source_health
+    out: List[Dict[str, Any]] = []
+    st = source_health.status("sorftime")
+    probs = st.get("problems") or []
+    if not st.get("configured") or not probs:
+        return out
+    lines = []
+    for p in probs[:4]:
+        where = f"（影响：{p['where']}）" if p.get("where") else ""
+        lines.append(f"{p.get('tool')}：{p.get('what')}{where}")
+    more = f"；另有 {len(probs) - 4} 处" if len(probs) > 4 else ""
+    out.append({
+        "id": f"srchealth:sorftime:{_h('|'.join(sorted(p.get('key') or '' for p in probs)))}",
+        "kind": "connection", "level": "warn",
+        "title": f"{st.get('label')} 接口变了：{len(probs)} 处" if len(probs) > 1
+        else f"{st.get('label')} 接口变了：{probs[0].get('what')}",
+        "body": "；".join(lines) + more + "。受影响的板块可能显示空数据或不准，需要更新解析；到连接中心看详情。",
+        "ts": _ms(max(float(p.get("ts") or 0) for p in probs)),
+        "link": "/hub-settings",
+        "sticky": False,
+    })
     return out
+
+
+def _quota() -> List[Dict[str, Any]]:
+    """AI 命令行额度跌到阈值（只读缓存，不起进程；口径在 quota.service.low_windows）。"""
+    from app.services.quota import service as quota
+    return quota.inbox_items()
+
+
+def _alerts() -> List[Dict[str, Any]]:
+    """近 7 天的 ASIN 异动（口径在 watchlist.asins.recent_alert_items，自动化页和报告引擎也用它）。"""
+    from app.services.watchlist import asins
+    return asins.recent_alert_items(_RECENT_S)
 
 
 def _schedule_runs(principal: str, is_admin: bool) -> List[Dict[str, Any]]:
     from app.services import schedules as sc
+    from app.services.automation import TEMPLATE_NAMES as _TEMPLATE_STEPS
+    from app.services.automation import _run_view
     out = []
     cutoff = time.time() - _RECENT_S
     for task in sc.list_tasks(principal, is_admin):
@@ -194,15 +207,68 @@ def _schedule_runs(principal: str, is_admin: bool) -> List[Dict[str, Any]]:
             if finished < cutoff:
                 continue
             failed = r.get("status") == "error"
+            v = _run_view(r)
+            if v["verdict"] == "nodata":
+                continue            # 没数据不是「要你看一眼的事」，自动化页上写着
             out.append({
                 "id": f"run:{r.get('id')}",
-                "kind": "schedule", "level": "warn" if failed else "info",
-                "title": f"定时任务「{task.get('name')}」{'跑失败了' if failed else '跑完了'}",
-                "body": str((r.get("error") if failed else r.get("output")) or "")[:160],
+                "kind": "schedule", "level": "warn" if failed or v["verdict"] == "act" else "info",
+                "title": f"{task.get('name')}：{'没跑成' if failed else v['headline'] or '跑完了'}"[:140],
+                "body": (v["headline"] if failed else f"{v['count']} 条" + (f"，{v['new']} 条是新的" if v["new"] else "") if v["count"] else "")[:160],
                 "ts": _ms(finished),
-                "link": f"/schedules?task={task['id']}",
+                # 模板建的任务在自动化页是一个环节，自己建的在「自定义任务」那条线
+                "link": "/automation?step=" + (_TEMPLATE_STEPS.get(task.get("name") or "")
+                                               or f"task:{task['id']}"),
             })
     return out
+
+
+def _mail() -> List[Dict[str, Any]]:
+    """买家来信：没回的买家消息是「必须处理」（回了 / 忽略了才消失）；
+    高风险的平台通知（账号健康、停用、违规……）也必须处理，标「已处理」才消失。"""
+    from app.services import mail_service as mail
+    if not mail.is_configured():
+        return []
+    out: List[Dict[str, Any]] = []
+    now = time.time()
+    for m in mail.list_messages(status="open", kind="buyer", limit=100):
+        left = m["deadline"] - now
+        hours = int(left // 3600)
+        due = "已超过 24 小时" if left <= 0 else f"还剩 {hours} 小时" if hours else "不到 1 小时"
+        urgent = left < 6 * 3600 or m.get("urgency") == "high"
+        cat = m.get("category") or "未分类"
+        out.append({
+            "id": f"mail:{m['id']}",
+            "kind": "mail", "level": "crit" if left <= 0 or m.get("urgency") == "high" else "warn" if urgent else "info",
+            "title": f"买家来信 · {cat}：{m.get('summary') or m.get('subject') or ''}"[:120],
+            "body": f"{due}回复" + (f" · 订单 {m['order_id']}" if m.get("order_id") else "")
+                    + (" · 草稿已写好" if m.get("status") == "drafted" else ""),
+            "ts": _ms(m.get("received_at")),
+            "link": f"/inbox?mail={m['id']}",
+            "sticky": True,
+            "source": "mail_draft" if m.get("status") == "drafted" else "mail_sync",
+        })
+    for m in mail.list_messages(status="notice", kind="notice", limit=50):
+        if m.get("urgency") != "high":
+            continue
+        out.append({
+            "id": f"mail:{m['id']}",
+            "kind": "mail", "level": "warn",
+            "title": f"亚马逊通知：{m.get('subject') or ''}"[:120],
+            "body": "账号健康 / 政策类通知，看过后点「已处理」",
+            "ts": _ms(m.get("received_at")),
+            "link": f"/inbox?mail={m['id']}",
+            "sticky": True,
+        })
+    return out
+
+
+def _can_see_mail(is_admin: bool) -> bool:
+    if is_admin:
+        return True
+    from app.core.security import current_user
+    cu = current_user.get() or {}
+    return "mail" in (cu.get("permissions") or [])
 
 
 # ── 聚合 ─────────────────────────────────────────────────────────────────────
@@ -221,7 +287,12 @@ def collect(principal: str, is_admin: bool) -> Dict[str, Any]:
     run("approvals", lambda: _approvals(principal))
     run("connections", lambda: _connections(is_admin))
     run("alerts", _alerts)
+    if is_admin:
+        run("source_health", _source_health)
+        run("quota", _quota)
     run("schedules", lambda: _schedule_runs(principal, is_admin))
+    if _can_see_mail(is_admin):
+        run("mail", _mail)
     if is_admin:
         run("tickets", _tickets)
 

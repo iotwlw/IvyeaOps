@@ -5,12 +5,13 @@ import { addWatch, pulseAsin } from "../../api/home";
 import { errText } from "../../lib/errText";
 import { amazonDp } from "../../lib/marketplaces";
 import { useAuth } from "../../App";
-import TrendChart, { type TrendSeries } from "./home/TrendChart";
+import TrendChart, { seriesColor, type TrendSeries } from "../../components/TrendChart";
 import { fmtMoney, fmtNum, fmtPct, fmtWhen } from "../../components/insights/ui";
 import Icon from "../../components/Icon";
 import {
   Button, Card, CopyCode, EmptyState, MetricBoard, Notice, Pill, Skeleton, StatGroup, Thumb, type MetricItem,
 } from "../../components/ds";
+import Flag from "../../components/Flag";
 
 /**
  * ASIN 详情：同一个 ASIN 散在各板块的东西收到一页。
@@ -20,9 +21,20 @@ import {
  */
 
 type Metric = "est_sales" | "bsr" | "price" | "review_count";
+/** 四个指标各一个颜色（固定顺序取系列色，颜色跟着指标走）。 */
+const METRIC_COLOR: Record<Metric, string> = {
+  est_sales: seriesColor(0), bsr: seriesColor(1), price: seriesColor(2), review_count: seriesColor(3),
+};
 const METRIC_LABEL: Record<string, string> = {
   price: "价格", bsr: "大类排名", est_sales: "预估月销", rating: "评分", review_count: "评论数", inventory: "库存",
 };
+/** 哪个方向算变好：排名数字越小越好，销量 / 评论 / 评分越多越好；价格、库存只标方向不判好坏。 */
+const BETTER_WHEN_UP: Record<string, boolean | undefined> = { bsr: false, est_sales: true, review_count: true, rating: true };
+function changeTone(metric: string, from: unknown, to: unknown): "good" | "bad" | "" {
+  const a = Number(from), b = Number(to), up = BETTER_WHEN_UP[metric];
+  if (up === undefined || !Number.isFinite(a) || !Number.isFinite(b) || a === b) return "";
+  return (b > a) === up ? "good" : "bad";
+}
 const TOOL_LABEL: Record<string, string> = { keyword: "关键词竞争", competitor: "竞品反查", traffic: "流量异动诊断" };
 const LISTING_STATUS: Record<string, string> = {
   created: "已创建", scraped: "已采集", analyzed: "已分析", copywritten: "文案已出", imaged: "套图已出", delivered: "已交付",
@@ -89,7 +101,7 @@ export default function AsinDetail() {
     if (!data) return [];
     const pts = dailySeries(data.monitor.history.filter((h) => h.marketplace === mkt), metric);
     return pts.length ? [{
-      name: METRIC_LABEL[metric], points: pts, area: true,
+      name: METRIC_LABEL[metric], points: pts, area: true, color: METRIC_COLOR[metric],
       fmt: (n: number) => fmtMetric(metric, n),
     }] : [];
   }, [data, metric, mkt]);
@@ -149,6 +161,7 @@ export default function AsinDetail() {
     }
     return {
       key: k, label: METRIC_LABEL[k], delta, plottable: pts.length > 0,
+      color: METRIC_COLOR[k], spark: pts.length >= 3 ? pts.map((p) => p.value) : undefined,
       value: cur == null ? "—" : k === "bsr" ? `#${fmtNum(cur)}` : fmtMetric(k, cur),
       hint: k === "bsr" ? String(latest.bsr_category || "") : undefined,
     };
@@ -165,7 +178,7 @@ export default function AsinDetail() {
           <div className="adx-meta">
             {watch && <Pill tone={watch.kind === "own" ? "brand" : "info"}>{watch.kind === "own" ? "自有" : "竞品"}</Pill>}
             <CopyCode text={asin} />
-            <span className="ads-mkt">{mkt}</span>
+            <Flag code={mkt} />
             {latest.brand && <span>{String(latest.brand)}</span>}
             {latest.sub_category && <span>{String(latest.sub_category)}</span>}
             {data?.monitor.latest?.ts && <span>行情 {fmtWhen(data.monitor.latest.ts)}</span>}
@@ -225,7 +238,9 @@ export default function AsinDetail() {
                     <li key={i}>
                       <span className="adx-when dsx-num">{fmtWhen(c.ts)}</span>
                       <Pill>{METRIC_LABEL[c.metric] || c.metric}</Pill>
-                      <span className="adx-v dsx-num">{fmtMetric(c.metric, c.from)} <span className="lxo-arrow">→</span> <b>{fmtMetric(c.metric, c.to)}</b></span>
+                      <span className={"adx-v dsx-num adx-chg " + changeTone(c.metric, c.from, c.to)}>
+                        {fmtMetric(c.metric, c.from)} <span className="lxo-arrow">→</span> <b>{fmtMetric(c.metric, c.to)}</b>
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -234,23 +249,33 @@ export default function AsinDetail() {
 
             {role === "admin" && (
               <Card title="我的库存与利润" desc={(data.store?.inventory_synced_at || data.store?.profit_synced_at) ? `领星数据 ${fmtWhen(data.store?.inventory_synced_at || data.store?.profit_synced_at || "")}` : "只读已缓存的领星数据"} flush
-                    actions={<Link className="dsx-btn ghost sm" to={`/bi?tab=detail&q=${encodeURIComponent(asin)}`}>经营分析 →</Link>}>
+                    actions={<Link className="dsx-btn ghost sm" to={`/bi?tab=detail&q=${encodeURIComponent(asin)}`}>经营分析<Icon name="arrow-right" size={14} /></Link>}>
                 {inv.length === 0 && prof.length === 0 ? (
                   <EmptyState compact icon="package" title="领星里没有它的库存或利润记录" desc="打开这一页不会去拉领星，只看已缓存的数据。" />
                 ) : (
-                  <ul className="adx-list">
+                  // 两行式：一行放不下「毛利 US$612.40」+「毛利率 · TACoS」，以前两列挤在一起，字叠到一块
+                  <ul className="adx-list adx-two">
                     {inv.map((r) => (
                       <li key={`i:${r.msku}`}>
                         <span className="adx-when">{r.store || r.msku}</span>
                         <span>可售 <b className="dsx-num">{fmtNum(r.fulfillable)}</b>{r.inbound ? <> · 在途 <b className="dsx-num">{fmtNum(r.inbound)}</b></> : ""}</span>
-                        <span className="adx-v">{r.cover_days != null ? `可撑 ${fmtNum(r.cover_days)} 天` : ""}{r.restock ? ` · 建议补 ${fmtNum(r.restock)}` : ""}</span>
+                        <span className="adx-v">
+                          {r.cover_days != null && (
+                            <span className={r.cover_days <= 7 ? "adx-neg" : r.cover_days <= 21 ? "adx-warn" : ""}>可撑 <b className="dsx-num">{fmtNum(r.cover_days)}</b> 天</span>
+                          )}
+                          {r.restock ? <> · 建议补 <b className="dsx-num adx-brand">{fmtNum(r.restock)}</b></> : null}
+                        </span>
                       </li>
                     ))}
                     {prof.map((r, i) => (
                       <li key={`p:${i}`}>
                         <span className="adx-when">{r.store || "利润"}</span>
                         <span>毛利 <b className={"dsx-num" + ((r.profit ?? 0) < 0 ? " adx-neg" : "")}>{fmtMoney(r.profit, r.currency)}</b></span>
-                        <span className="adx-v">毛利率 {fmtPct(r.margin)} · TACoS {fmtPct(r.tacos)}</span>
+                        <span className="adx-v">
+                          毛利率 <b className={"dsx-num" + ((r.margin ?? 0) < 0 ? " adx-neg" : "")}>{fmtPct(r.margin)}</b>
+                          {" · "}TACoS <b className={"dsx-num" + (r.tacos != null && r.margin != null && r.tacos > r.margin ? " adx-warn" : "")}
+                            title={r.tacos != null && r.margin != null && r.tacos > r.margin ? "广告花费占比高于毛利率：广告在吃利润" : undefined}>{fmtPct(r.tacos)}</b>
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -258,7 +283,7 @@ export default function AsinDetail() {
               </Card>
             )}
 
-            <Card title="Listing" flush actions={<Link className="dsx-btn ghost sm" to="/listing">Listing 工作台 →</Link>}>
+            <Card title="Listing" flush actions={<Link className="dsx-btn ghost sm" to="/listing">Listing 工作台<Icon name="arrow-right" size={14} /></Link>}>
               {data.listing.length === 0 ? <EmptyState compact icon="listing" title="还没为它建过 Listing 项目" /> : (
                 <ul className="adx-list">
                   {data.listing.map((p) => (
@@ -272,7 +297,7 @@ export default function AsinDetail() {
               )}
             </Card>
 
-            <Card title="分析与审计" flush actions={<Link className="dsx-btn ghost sm" to="/tools">分析工具 →</Link>}>
+            <Card title="分析与审计" flush actions={<Link className="dsx-btn ghost sm" to="/tools">分析工具<Icon name="arrow-right" size={14} /></Link>}>
               {data.analyses.length === 0 && data.audits.length === 0 ? (
                 <EmptyState compact icon="report" title="还没有针对它的分析报告" desc={`可以在任务台说「审计 ${asin}」。`} />
               ) : (
@@ -288,7 +313,7 @@ export default function AsinDetail() {
                     <li key={a.id}>
                       <span className="adx-when dsx-num">{fmtWhen(a.ts)}</span>
                       <span>{TOOL_LABEL[a.tool] || a.title || a.tool}</span>
-                      <span className="ads-mkt">{a.country}</span>
+                      <Flag code={a.country} />
                     </li>
                   ))}
                 </ul>

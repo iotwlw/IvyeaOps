@@ -1,7 +1,18 @@
-import { FormEvent, useEffect, useState } from "react";
+import { CSSProperties, FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { login, me, register } from "../api/client";
 import { errText } from "../lib/errText";
+import Icon from "../components/Icon";
+import Flag from "../components/Flag";
+import BrandLogo from "../components/BrandLogo";
+
+const ART_CHIPS = [
+  { label: "经营分析", icon: "bi", tone: "var(--viz-sales)" },
+  { label: "广告优化", icon: "store", tone: "var(--viz-ads)" },
+  { label: "市场看板", icon: "home", tone: "var(--viz-traffic)" },
+  { label: "Listing", icon: "listing", tone: "var(--viz-refund)" },
+] as const;
+const ART_BARS = [34, 42, 38, 50, 46, 58, 54, 62, 57, 70, 66, 78, 74, 88];
 
 type Mode = "login" | "register";
 
@@ -48,14 +59,52 @@ export default function Login() {
 
   return (
     <div className="login-wrap">
+      {/* 品牌区：只有常春藤主题、宽屏才显示（refine.css §v4.1f）。纯装饰，读屏跳过。
+          右下那组浮卡是「工作台长什么样」的示意图，数字是示意，不对应任何真实店铺。 */}
+      <aside className="login-art" aria-hidden>
+        <div className="login-art-brand"><BrandLogo />IvyeaOps</div>
+        <div className="login-art-copy">
+          <div className="login-art-title">意念所至，<em>行动随行</em></div>
+          <div className="login-art-sub">亚马逊运营工作台</div>
+          <ul className="login-art-chips">
+            {ART_CHIPS.map((c) => (
+              <li key={c.label} style={{ "--tone": c.tone } as CSSProperties}><Icon name={c.icon} size={14} />{c.label}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="login-art-stage">
+          <div className="la-card la-main">
+            <div className="la-hd"><span className="la-ic"><Icon name="bi" size={14} /></span>销售额<span className="la-sub">近 30 天</span></div>
+            <div className="la-num">¥128,460<span className="la-pill"><Icon name="arrow-up" size={11} />12.4%</span></div>
+            <div className="la-bars">{ART_BARS.map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</div>
+          </div>
+          <div className="la-card la-ads">
+            <div className="la-hd"><span className="la-ic ads"><Icon name="gauge" size={14} />
+            </span>ACOS</div>
+            <div className="la-ring">
+              <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" className="trk" /><circle cx="32" cy="32" r="26" className="val" pathLength={100} strokeDasharray="24.6 100" /></svg>
+              <b>24.6%</b>
+            </div>
+          </div>
+          <div className="la-card la-flags">
+            {["us", "gb", "de", "jp", "ca", "fr"].map((c) => <Flag key={c} code={c} size={22} />)}
+          </div>
+          <div className="la-card la-task">
+            <span className="la-check"><Icon name="check" size={14} /></span>
+            <div><b>广告浪费诊断</b><span>已完成 · 3 条建议</span></div>
+          </div>
+        </div>
+      </aside>
       <form className="login-box" onSubmit={onSubmit}>
         <div className="login-brand">
-          <img src="/ivyea-logo.png" alt="" className="login-logo" />
+          <BrandLogo className="login-logo" />
           <span>IvyeaOps</span>
         </div>
         <h1>{isReg ? "注册账号" : "欢迎回来"}</h1>
         <p className="login-sub">{isReg ? "注册后需要管理员审批才能登录。" : "亚马逊运营工作台"}</p>
 
+        {/* 字段这一组：只有朱墨的手机版把它排成贴底的白色面板；其他主题 display: contents，等于没有这层 */}
+        <div className="login-fields">
         <label htmlFor="login-user">{isReg ? "邮箱" : "账号或邮箱"}</label>
         <input
           id="login-user"
@@ -92,6 +141,7 @@ export default function Login() {
           ) : (
             <>没有账号？<a role="button" tabIndex={0} onClick={() => { setMode("register"); setError(null); setNotice(null); }}>注册一个</a></>
           )}
+        </div>
         </div>
       </form>
     </div>

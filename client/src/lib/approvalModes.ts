@@ -4,6 +4,8 @@
  *   只读     只分析、只给方案，一个字都不往外写
  *   审批放行 可以写，但每一次写入都停下来弹确认卡，你点了才落
  *   完全放行 这一轮你已经一次性授权了，写操作不再逐条问你
+ *            **例外**：影响真实店铺或外部的人的动作（改广告、发邮件、装代码）照样弹卡，
+ *            由 ops 服务端强制（services/capabilities/policy.py），不看 agent 怎么说
  *
  * 界面档位（readonly/ask/full）和**线上语义**（none/remote/auto）是两套词，
  * 别混：存进预设、发给 agent 的一律是线上语义，界面上显示的一律是档位。
@@ -35,17 +37,17 @@ export const APPROVAL_MODES: ApprovalModeInfo[] = [
   {
     value: "readonly", wire: "none", tone: "calm",
     label: "只读",
-    hint: "只分析、只给方案，绝不改动任何数据",
+    hint: "只看、只给方案，什么都不改",
   },
   {
     value: "ask", wire: "remote", tone: "warn",
     label: "审批放行",
-    hint: "需要写入时停下来问你，确认一条执行一条",
+    hint: "要改之前先问你，点一条做一条",
   },
   {
     value: "full", wire: "auto", tone: "danger",
     label: "完全放行",
-    hint: "本轮写操作不再逐条确认，Agent 直接执行",
+    hint: "工作台里直接改；改广告、发邮件仍逐条问你",
   },
 ];
 

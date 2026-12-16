@@ -6,12 +6,13 @@ import sqlite3
 
 import app.routers.home as home
 from app.services import asin_pulse_service, sellersprite_service
+from app.services.watchlist import asins as watch_asins, market as watch_market, store  # noqa: F401
 
 
 def _use_temp_home_db(tmp_path, monkeypatch) -> None:
     path = str(tmp_path / "home.sqlite3")
-    monkeypatch.setattr(home, "_db_path", lambda: path)
-    home._INITED.discard(path)
+    monkeypatch.setattr(store, "db_path", lambda: path)
+    store.INITED.discard(path)
 
 
 def _pulse_payload(asin: str, marketplace: str, *, price: float, source: str) -> dict:
@@ -50,10 +51,10 @@ def test_legacy_home_database_migrates_existing_rows_to_sorftime(tmp_path, monke
             "INSERT INTO home_keyword (id,keyword,marketplace,label,ts,data,data_ts) "
             "VALUES ('US:yoga mat','yoga mat','US','',1,'',NULL)"
         )
-    monkeypatch.setattr(home, "_db_path", lambda: str(path))
-    home._INITED.discard(str(path))
+    monkeypatch.setattr(store, "db_path", lambda: str(path))
+    store.INITED.discard(str(path))
 
-    with home._connect() as conn:
+    with store.connect() as conn:
         row = conn.execute(
             "SELECT data_source FROM home_keyword WHERE id='US:yoga mat'",
         ).fetchone()
@@ -71,7 +72,7 @@ def test_sellersprite_asin_dispatch_and_snapshot_isolation(tmp_path, monkeypatch
         seen.append("sellersprite")
         return _pulse_payload(asin, marketplace, price=29.99, source="sellersprite")
 
-    async def sorftime(asin: str, marketplace: str):
+    async def sorftime(asin: str, marketplace: str, known_image=None):
         seen.append("sorftime")
         return _pulse_payload(asin, marketplace, price=19.99, source="sorftime")
 
@@ -88,8 +89,16 @@ def test_sellersprite_asin_dispatch_and_snapshot_isolation(tmp_path, monkeypatch
     assert seen == ["sellersprite"]
     assert result["current"]["price"] == 29.99
     assert len(home.watch_snapshots("sellersprite", _user="test")) == 1
-    assert home.watch_snapshots("sorftime", _user="test") == []
+    # 清单共享：切到 Sorftime 还在盯这个 ASIN，不用重新加；但卖家精灵取到的数不会串过去
+    sf = home.watch_snapshots("sorftime", _user="test")
+    assert [w["asin"] for w in sf] == ["B07XNTHHBP"] and sf[0]["metrics"] == {} and sf[0]["ts"] is None
     assert home.alerts("sorftime", _user="test") == []
+    # 在 Sorftime 下再加一次：沿用原来那一项，不复制；删一次所有源下都没了
+    again = home.add_watch(home.WatchIn(asin="b07xnthhbp", marketplace="US", kind="competitor",
+                                        data_source="sorftime"), _user="test")
+    assert len(home.list_watch("sorftime", _user="test")) == 1
+    home.delete_watch(again["id"], _user="test")
+    assert home.list_watch("sellersprite", _user="test") == [] and home.list_watch("sorftime", _user="test") == []
 
 
 def test_keyword_watch_and_cache_are_source_isolated(tmp_path, monkeypatch):
@@ -182,7 +191,7 @@ def test_market_baseline_uses_sellersprite_without_sorftime_fallback(tmp_path, m
         raise AssertionError("Sorftime must not run for a SellerSprite request")
 
     monkeypatch.setattr(sellersprite_service, "home_market_metrics", seller)
-    monkeypatch.setattr(home.market_traffic_service, "fetch_market_metrics", forbidden)
+    monkeypatch.setattr(watch_market.market_traffic_service, "fetch_market_metrics", forbidden)
 
     created = asyncio.run(home.add_market_watch(home.MarketWatchIn(
         query="wireless earbuds", marketplace="US", data_source="sellersprite",
@@ -190,7 +199,8 @@ def test_market_baseline_uses_sellersprite_without_sorftime_fallback(tmp_path, m
     assert created["id"].startswith("sellersprite:")
     assert seen == ["sellersprite"]
     assert len(home.list_market_watch("sellersprite", _user="test")) == 1
-    assert home.list_market_watch("sorftime", _user="test") == []
+    # 大盘词清单共享，走势数据仍按源隔离（下面 sorftime 的 market 是空的）
+    assert [m["query"] for m in home.list_market_watch("sorftime", _user="test")] == ["wireless earbuds"]
 
     series = home.market_series(
         "wireless earbuds", "US", "sellersprite", _user="test",
@@ -234,3 +244,52 @@ def test_sellersprite_keyword_normalization():
         {"time": "2026年05月", "search": 120},
     ])
     assert [point["searchVolume"] for point in trend["data"]] == [100, 120]
+
+
+def test_scheduled_recording_follows_every_source_the_item_was_used_with(tmp_path, monkeypatch):
+    """清单共享后，在另一家加过 / 拉过的项，后台每天也要按那一家记录，日线不能断。"""
+    _use_temp_home_db(tmp_path, monkeypatch)
+    recorded: list[tuple] = []
+
+    async def rec_asin(asin, marketplace, data_source="sorftime"):
+        recorded.append((asin, data_source))
+        return True
+
+    async def rec_market(query, marketplace, data_source="sorftime"):
+        recorded.append((query, data_source))
+        return True
+    monkeypatch.setattr(watch_asins, "record_asin_one", rec_asin)
+    monkeypatch.setattr(watch_market, "record_market_one", rec_market)
+
+    home.add_watch(home.WatchIn(asin="B07XNTHHBP", marketplace="US", kind="competitor", data_source="sorftime"), _user="t")
+    home.add_watch(home.WatchIn(asin="B07XNTHHBP", marketplace="US", kind="competitor", data_source="sellersprite"), _user="t")
+    asyncio.run(home.add_market_watch(home.MarketWatchIn(query="yoga mat", marketplace="US", data_source="sorftime"), _user="t"))
+    asyncio.run(home.add_market_watch(home.MarketWatchIn(query="yoga mat", marketplace="US", data_source="sellersprite"), _user="t"))
+    assert len(home.list_watch("sorftime", _user="t")) == 1 and len(home.list_market_watch("sorftime", _user="t")) == 1
+
+    recorded.clear()
+    asyncio.run(watch_market.run_due_recordings())
+    assert set(recorded) == {("B07XNTHHBP", "sorftime"), ("B07XNTHHBP", "sellersprite"),
+                             ("yoga mat", "sorftime"), ("yoga mat", "sellersprite")}
+
+
+def test_manual_record_under_another_source_keeps_recording_daily(tmp_path, monkeypatch):
+    _use_temp_home_db(tmp_path, monkeypatch)
+    recorded: list[tuple] = []
+
+    async def rec_asin(asin, marketplace, data_source="sorftime"):
+        recorded.append((asin, data_source))
+        return True
+
+    async def rec_market(query, marketplace, data_source="sorftime"):
+        recorded.append((query, data_source))
+        return True
+    monkeypatch.setattr(watch_asins, "record_asin_one", rec_asin)
+    monkeypatch.setattr(watch_market, "record_market_one", rec_market)
+    home.add_watch(home.WatchIn(asin="B07XNTHHBP", marketplace="US", kind="own", data_source="sorftime"), _user="t")
+    asyncio.run(home.add_market_watch(home.MarketWatchIn(query="yoga mat", marketplace="US", data_source="sorftime"), _user="t"))
+    asyncio.run(watch_market.run_due_recordings("sellersprite"))          # 在卖家精灵下点了「立即记录」
+    recorded.clear()
+    asyncio.run(watch_market.run_due_recordings())                        # 后台每日循环
+    assert ("B07XNTHHBP", "sellersprite") in recorded and ("yoga mat", "sellersprite") in recorded
+    assert len(home.list_watch("sorftime", _user="t")) == 1 and len(home.list_market_watch("sorftime", _user="t")) == 1

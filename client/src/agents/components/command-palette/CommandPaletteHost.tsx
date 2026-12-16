@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { lazyRetry } from '../../../lib/lazyRetry';
 import type { CommandPaletteProps } from './CommandPalette';
 
 /**
@@ -11,7 +12,7 @@ import type { CommandPaletteProps } from './CommandPalette';
  * 挂上之后本宿主就不再监听：后续的开关交给面板自己那套逻辑，避免两个监听
  * 同时 toggle 互相抵消。
  */
-const CommandPalette = lazy(() => import('./CommandPalette'));
+const CommandPalette = lazyRetry(() => import('./CommandPalette'));
 
 export default function CommandPaletteHost(props: Omit<CommandPaletteProps, 'defaultOpen'>) {
   const [mounted, setMounted] = useState(false);
@@ -22,6 +23,9 @@ export default function CommandPaletteHost(props: Omit<CommandPaletteProps, 'def
       const isCmdK =
         (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k';
       if (!isCmdK) return;
+      // 这一页开过之后一直挂着：不在本页就别抢；在本页就只开自己这个，别和全局那个叠在一起
+      if (window.location.pathname !== '/agents') return;
+      e.stopPropagation();
       e.preventDefault();
       setMounted(true);
     };

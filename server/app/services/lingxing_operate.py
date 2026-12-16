@@ -18,7 +18,6 @@ alert). Everything is audited.
 """
 from __future__ import annotations
 
-from app.core.proc import no_window_kwargs
 
 import asyncio
 import logging
@@ -28,10 +27,9 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-import httpx
 
 from app.core import hub_settings as _hs
-from app.services import ai_synthesis_service as _ai
+from app.services.lingxing_ai import _review_generate, resolve, send_alert
 from app.services import lingxing_data as _data
 from app.services import lingxing_service as _gw
 
@@ -189,21 +187,17 @@ def get_ticket(tid: str) -> Optional[Dict[str, Any]]:
 
 
 # --- best-effort alert ------------------------------------------------------
-async def send_alert(text: str) -> None:
-    url = (_hs.get("alert_webhook") or "").strip()
-    if not url:
-        return
-    try:
-        async with httpx.AsyncClient(timeout=8) as c:
-            await c.post(url, json={"msg_type": "text", "content": {"text": f"[领星操作] {text}"}})
-    except Exception:
-        logger.debug("c.post 失败（旁路，已忽略）", exc_info=True)
-
-
 # --- operate switch ---------------------------------------------------------
-def enable_operate() -> Dict[str, Any]:
-    ttl = int(_hs.get("lingxing_operate_ttl_minutes") or 120)
-    exp = (datetime.now(timezone.utc) + timedelta(minutes=ttl)).isoformat()
+_MAX_TTL_MINUTES = 7 * 24 * 60
+
+
+def enable_operate(ttl_minutes: Optional[int] = None) -> Dict[str, Any]:
+    """打开写开关。ttl_minutes：None 用系统默认（2 小时）；0 = 一直开着直到手动关；其余按分钟。"""
+    if ttl_minutes is None:
+        ttl = int(_hs.get("lingxing_operate_ttl_minutes") or 120)
+    else:
+        ttl = max(0, min(int(ttl_minutes), _MAX_TTL_MINUTES))
+    exp = "" if ttl == 0 else (datetime.now(timezone.utc) + timedelta(minutes=ttl)).isoformat()
     # re-enabling acknowledges + clears any tripped circuit breaker
     _hs.save({"lingxing_operate_enabled": True, "lingxing_operate_expires_at": exp,
               "lingxing_circuit_reason": ""})
@@ -242,6 +236,10 @@ def check_guardrails(intent: Dict[str, Any]) -> Dict[str, Any]:
     cfg = _hs.load()
     checks: List[Dict[str, Any]] = []
 
+    # 说明是给人看的：英文代号（negativeExact、paused）翻成中文再写进去
+    match_cn = {"EXACT": "精确", "PHRASE": "词组", "BROAD": "广泛", "negativeExact": "否定精确", "negativePhrase": "否定词组"}
+    state_cn = {"enabled": "启用", "paused": "暂停", "archived": "归档"}
+
     def add(name: str, ok: bool, detail: str = ""):
         checks.append({"name": name, "ok": bool(ok), "detail": detail})
 
@@ -251,7 +249,7 @@ def check_guardrails(intent: Dict[str, Any]) -> Dict[str, Any]:
     sid = str(intent.get("sid"))
     add("store_scope", bool(allowed) and sid in allowed,
         "店铺在白名单" if (allowed and sid in allowed) else
-        ("scope 为空，默认禁止所有写操作" if not allowed else f"店铺 {sid} 不在白名单"))
+        ("可写店铺白名单为空，默认禁止所有写操作" if not allowed else f"店铺 {sid} 不在白名单"))
 
     op = OP_TYPES.get(intent.get("op_type") or "")
     add("op_type_known", bool(op), op["label"] if op else f"未知操作类型 {intent.get('op_type')}")
@@ -260,9 +258,9 @@ def check_guardrails(intent: Dict[str, Any]) -> Dict[str, Any]:
         kw = (intent.get("keyword_text") or "").strip()
         add("keyword_present", bool(kw), f"词「{kw}」" if kw else "缺少词")
         add("campaign_present", bool(intent.get("campaign_id")),
-            "有活动ID" if intent.get("campaign_id") else "缺少活动ID")
+            "有活动 ID" if intent.get("campaign_id") else "缺少活动 ID")
         mt = intent.get("match_type")
-        add("match_type_valid", mt in op["match_options"], f"匹配 {mt}")
+        add("match_type_valid", mt in op["match_options"], f"匹配方式 {match_cn.get(str(mt), mt)}")
     else:
         nf = op["num_field"] if op else "daily_budget"
         nlabel = op["num_label"] if op else "数值"
@@ -282,16 +280,16 @@ def check_guardrails(intent: Dict[str, Any]) -> Dict[str, Any]:
         nv = change.get(nf)
         add("value_positive", nv is None or float(nv) > 0, "" if nv is None else f"新{nlabel} {nv}")
         ns = change.get("state")
-        add("state_valid", ns is None or ns in ("enabled", "paused"), "" if ns is None else f"state={ns}")
+        add("state_valid", ns is None or ns in ("enabled", "paused"), "" if ns is None else f"状态改为 {state_cn.get(str(ns), ns)}")
         # bid floor/ceiling (ad guardrail)
         if op and nf in ("bid", "defaultBid") and nv is not None:
             try:
                 floor = float(cfg.get("lingxing_bid_floor") or 0.02)
                 ceil = float(cfg.get("lingxing_bid_ceiling") or 0)
                 bok = (float(nv) >= floor) and (ceil <= 0 or float(nv) <= ceil)
-                add("bid_bounds", bok, f"bid {nv} ∈ [{floor}, {ceil or '∞'}]")
+                add("bid_bounds", bok, f"竞价 {nv}，允许 {floor} ~ {ceil or '不设上限'}")
             except (TypeError, ValueError):
-                add("bid_bounds", False, "bid 非法")
+                add("bid_bounds", False, "竞价不是有效数字")
 
     # cooldown — don't re-touch the same entity within N days (anti-thrash)
     cool_days = int(cfg.get("lingxing_cooldown_days") or 7)
@@ -320,74 +318,8 @@ def _parse_review(text: str) -> Dict[str, Any]:
         return {"approve": False, "risk_score": 1.0, "reasons": "复核响应解析失败（fail-closed 视为不通过）"}
 
 
-# 可手动选择的 CLI 复核 agent。2026-08-06：ivyea-agent 走上面的 http/agent 分支，
-# 这里只列外部 CLI；hermes 保留为手动可选项，但已不是任何默认。
-_CLI_AGENTS = ("claude", "codex", "hermes")
-
-
-def _custom_models() -> Dict[str, Dict[str, Any]]:
-    try:
-        arr = json.loads(_hs.get("lingxing_custom_models") or "[]")
-        return {str(m.get("id")): m for m in arr if m.get("id")}
-    except Exception:
-        return {}
-
-
-def available_providers() -> List[Dict[str, Any]]:
-    """All selectable review providers + availability (for the config UI)."""
-    from app.services.runners import _find_bin
-    from app.services import ivyea_agent_service as _ivyea
-    ivyea_status = _ivyea.availability()
-    out = [
-        {"id": "ivyea-agent", "label": "IvyeaAgent", "kind": "agent", "ok": bool(ivyea_status.get("available"))},
-        {"id": "assistant", "label": "全局兜底大模型", "kind": "http", "ok": bool(_ai.assistant_text_cfg().get("api_key"))},
-        {"id": "deepseek", "label": "DeepSeek", "kind": "http", "ok": bool(_ai._deepseek_key())},
-        {"id": "apimart", "label": "Apimart(Claude)", "kind": "http", "ok": bool(_ai._apimart_key())},
-    ]
-    for a in _CLI_AGENTS:
-        out.append({"id": a, "label": f"{a}(智能体)", "kind": "cli", "ok": bool(_find_bin(a))})
-    for cid, m in _custom_models().items():
-        out.append({"id": f"custom:{cid}", "label": m.get("label") or cid, "kind": "custom",
-                    "ok": bool(m.get("base_url") and m.get("model"))})
-    return out
-
-
-async def _run_cli_agent(runner: str, prompt: str) -> str:
-    from app.services.runners import _find_bin, _build_runner_cmd, build_child_env
-    binary = _find_bin(runner)
-    if not binary:
-        raise RuntimeError(f"{runner} 未安装")
-    cmd = _build_runner_cmd(runner, binary, prompt)
-    proc = await asyncio.create_subprocess_exec(
-        *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
-        stdin=asyncio.subprocess.DEVNULL, env=build_child_env(binary),
-        **no_window_kwargs())
-    try:
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=180)
-    except asyncio.TimeoutError:
-        proc.kill()
-        raise RuntimeError(f"{runner} 复核超时")
-    text = (out or b"").decode("utf-8", "replace").strip()
-    if not text:
-        raise RuntimeError(f"{runner} 返回空")
-    return text
-
-
-async def _review_generate(provider: str, prompt: str) -> str:
-    """Route a review prompt to its provider: http builtin / CLI agent / custom."""
-    p = (provider or "").strip()
-    if p in _CLI_AGENTS:
-        return await _run_cli_agent(p, prompt)
-    if p.startswith("custom:"):
-        m = _custom_models().get(p.split(":", 1)[1])
-        if not m:
-            raise RuntimeError(f"未找到自定义模型 {p}")
-        return await _ai.generate_openai_compat(m.get("base_url"), m.get("api_key"), m.get("model"), prompt)
-    return await _ai.generate_text_provider(p, prompt)
-
-
 async def _one_review(persona: str, framing: str, intent: Dict[str, Any],
-                      provider: str = "deepseek") -> Dict[str, Any]:
+                      provider: str = "global") -> Dict[str, Any]:
     prompt = f"""{framing}
 
 待审操作（仅审核，不要执行）：
@@ -401,29 +333,23 @@ async def _one_review(persona: str, framing: str, intent: Dict[str, Any],
 
 只输出 JSON：{{"approve": true/false, "risk_score": 0~1, "reasons": "中文理由"}}
 approve=是否批准；risk_score=重大风险概率(越高越危险)；理由要具体、点名关键指标。"""
-    used = provider
+    used = resolve(provider)
     try:
-        raw = await _review_generate(provider, prompt)
-        r = _parse_review(raw)
-    except Exception:  # noqa: BLE001 — that provider unavailable → fall back to chain
-        try:
-            raw = await _ai.generate_text(prompt)
-            used = "fallback"
-            r = _parse_review(raw)
-        except Exception as e:  # noqa: BLE001
-            r = {"approve": False, "risk_score": 1.0, "reasons": f"复核模型不可用：{e}（fail-closed）"}
-            used = "none"
+        r = _parse_review(await _review_generate(provider, prompt))
+    except Exception as e:  # noqa: BLE001 —— 复核人不在就是没复核过，按不通过处理，不换别的模型顶替
+        r = {"approve": False, "risk_score": 1.0, "reasons": f"复核模型不可用：{e}（按不通过处理）"}
+        used = "none"
     r["reviewer"] = persona
     r["provider"] = used
     return r
 
 
 async def review_intent(intent: Dict[str, Any]) -> Dict[str, Any]:
-    provs = str(_hs.get("lingxing_review_providers") or "ivyea-agent,deepseek,assistant").replace("，", ",").split(",")
+    provs = str(_hs.get("lingxing_review_providers") or "global,global,global").replace("，", ",").split(",")
     # the three personas are independent by design — run them concurrently
     tasks = []
     for i, (persona, framing) in enumerate(_REVIEWERS):
-        prov = (provs[i].strip() if i < len(provs) and provs[i].strip() else "deepseek")
+        prov = (provs[i].strip() if i < len(provs) and provs[i].strip() else "global")
         tasks.append(_one_review(persona, framing, intent, prov))
     reviews = list(await asyncio.gather(*tasks))
     approved = all(r["approve"] for r in reviews) and max(r["risk_score"] for r in reviews) <= _RISK_THRESHOLD
@@ -710,8 +636,10 @@ def _op_summary(intent: Dict[str, Any]) -> str:
     return f"{intent.get('change')}"
 
 
-async def create_manual_ticket(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Build a ticket from a hand-entered operation (any supported op type)."""
+async def create_manual_ticket(payload: Dict[str, Any], source: str = "manual") -> Dict[str, Any]:
+    """Build a ticket from a hand-entered operation (any supported op type).
+
+    ``source`` 标明工单从哪来（自动化页的环节按它数「待人工」，例如 ``auto:neg_cleanup``）。"""
     op_type = payload.get("op_type")
     op = OP_TYPES.get(op_type or "")
     if not op:
@@ -734,7 +662,7 @@ async def create_manual_ticket(payload: Dict[str, Any]) -> Dict[str, Any]:
             intent["bid"] = float(payload["bid"])
         if payload.get("opt"):
             intent["opt"] = payload["opt"]
-        return await create_ticket(intent, source="manual")
+        return await create_ticket(intent, source=source)
 
     nf = op["num_field"]
     if not payload.get("target_id"):
@@ -768,7 +696,7 @@ async def create_manual_ticket(payload: Dict[str, Any]) -> Dict[str, Any]:
     }
     if payload.get("opt"):
         intent["opt"] = payload["opt"]
-    return await create_ticket(intent, source="manual")
+    return await create_ticket(intent, source=source)
 
 
 async def create_tickets_batch(payloads: List[Dict[str, Any]],
@@ -780,7 +708,7 @@ async def create_tickets_batch(payloads: List[Dict[str, Any]],
     errors: List[Dict[str, Any]] = []
     for i, p in enumerate((payloads or [])[:50]):
         try:
-            t = await create_manual_ticket(dict(p))
+            t = await create_manual_ticket(dict(p), source=source)
             created.append(t["id"])
         except _gw.LingXingError as e:
             errors.append({"index": i, "error": str(e),

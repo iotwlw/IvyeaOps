@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchCategory, fetchCategoryCached, type CategoryResult } from "../../../api/home";
-import { amazonDp } from "../../../lib/marketplaces";
-import type { DataSourceId } from "../../../lib/dataSource";
+import { amazonAsinImage, amazonDp } from "../../../lib/marketplaces";
+import { dataSourceMeta, type DataSourceId } from "../../../lib/dataSource";
 import Icon from "../../../components/Icon";
 import { Button, Card, EmptyState, Notice, Pill, ProductCell, Segmented, Skeleton } from "../../../components/ds";
 
@@ -27,7 +27,7 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
   const [cachedTs, setCachedTs] = useState<number | null>(null);
   const [errMsg, setErrMsg] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const sourceName = dataSource === "sellersprite" ? "卖家精灵" : "Sorftime";
+  const sourceName = dataSourceMeta(dataSource).name;
 
   // Live analysis (spends the selected provider quota) — explicit only.
   const run = async (q: string) => {
@@ -178,7 +178,7 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
                     <tr key={p.asin || p.rank}>
                       <td className="num cw-rk">{p.rank}</td>
                       <td>
-                        <ProductCell title={p.title || p.asin} asin={p.asin} marketplace={marketplace} size={34}
+                        <ProductCell image={p.image || amazonAsinImage(p.asin)} title={p.title || p.asin} asin={p.asin} marketplace={marketplace} size={34}
                                      sub={<>{p.brand}{p.brand ? " · " : ""}<a href={amazonDp(p.asin, marketplace)} target="_blank" rel="noreferrer" className="cw-amz">亚马逊</a></>} />
                       </td>
                       <td className="num">{fmtPrice(p.price)}</td>

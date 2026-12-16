@@ -1,4 +1,5 @@
-import { createContext, lazy, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { lazyRetry } from "./lib/lazyRetry";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import MainLayout from "./layouts/MainLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -12,25 +13,26 @@ import Setup from "./pages/Setup";
 // navigation), so the initial bundle no longer ships every board up front. The
 // Suspense boundary lives in MainLayout (around <Outlet/> and the persistent /
 // keep-alive boards). Home / Login / NotFound / Setup stay eager (shell).
-const Tools = lazy(() => import("./pages/workbench/Tools"));
-const Terminal = lazy(() => import("./pages/workbench/Terminal"));
-const ServerMonitor = lazy(() => import("./pages/workbench/ServerMonitor"));
-const Brain = lazy(() => import("./pages/workbench/Brain"));
-const ListingWorkbench = lazy(() => import("./pages/workbench/listing/ListingWorkbench"));
-const Agents = lazy(() => import("./pages/workbench/Agents"));
-const Market = lazy(() => import("./pages/workbench/Market"));
-const Playbook = lazy(() => import("./pages/workbench/Playbook"));
-const HubSettings = lazy(() => import("./pages/workbench/HubSettings"));
-const Users = lazy(() => import("./pages/workbench/Users"));
-const ImageTranslate = lazy(() => import("./pages/workbench/ImageTranslate"));
-const LingXingRedirect = lazy(() => import("./pages/workbench/LingXingRedirect"));
-const Console = lazy(() => import("./pages/workbench/Console"));
-const Capabilities = lazy(() => import("./pages/workbench/Capabilities"));
-const Approvals = lazy(() => import("./pages/workbench/Approvals"));
-const Schedules = lazy(() => import("./pages/workbench/Schedules"));
-const AsinDetail = lazy(() => import("./pages/workbench/AsinDetail"));
-const Inbox = lazy(() => import("./pages/workbench/Inbox"));
-const BiPage = lazy(() => import("./pages/workbench/bi/BiPage"));
+const Tools = lazyRetry(() => import("./pages/workbench/Tools"));
+const Terminal = lazyRetry(() => import("./pages/workbench/Terminal"));
+const ServerMonitor = lazyRetry(() => import("./pages/workbench/ServerMonitor"));
+const Brain = lazyRetry(() => import("./pages/workbench/Brain"));
+const ListingWorkbench = lazyRetry(() => import("./pages/workbench/listing/ListingWorkbench"));
+const Agents = lazyRetry(() => import("./pages/workbench/Agents"));
+const Market = lazyRetry(() => import("./pages/workbench/Market"));
+const Playbook = lazyRetry(() => import("./pages/workbench/Playbook"));
+const KeywordStrategy = lazyRetry(() => import("./pages/workbench/KeywordStrategy"));
+const HubSettings = lazyRetry(() => import("./pages/workbench/HubSettings"));
+const Users = lazyRetry(() => import("./pages/workbench/Users"));
+const ImageTranslate = lazyRetry(() => import("./pages/workbench/ImageTranslate"));
+const LingXingRedirect = lazyRetry(() => import("./pages/workbench/LingXingRedirect"));
+const Console = lazyRetry(() => import("./pages/workbench/Console"));
+const Capabilities = lazyRetry(() => import("./pages/workbench/Capabilities"));
+const Approvals = lazyRetry(() => import("./pages/workbench/Approvals"));
+const Automation = lazyRetry(() => import("./pages/workbench/Automation"));
+const AsinDetail = lazyRetry(() => import("./pages/workbench/AsinDetail"));
+const Inbox = lazyRetry(() => import("./pages/workbench/Inbox"));
+const BiPage = lazyRetry(() => import("./pages/workbench/bi/BiPage"));
 import { landingPath } from "./lib/navRegistry";
 import { me } from "./api/client";
 import { getSetupStatus, type SetupChecks } from "./api/setup";
@@ -178,6 +180,12 @@ function SkillHubRedirect() {
 }
 
 /** `/skill/...` → 能力市场「技能 → 管理」。browse 的 ?name= 原样带过去。 */
+function SchedulesRedirect() {
+  const { search } = useLocation();
+  const task = new URLSearchParams(search).get("task");
+  return <Navigate to={task ? `/automation?step=${encodeURIComponent("task:" + task)}` : "/automation"} replace />;
+}
+
 function SkillStudioRedirect() {
   const { pathname, search } = useLocation();
   const from = new URLSearchParams(search);
@@ -226,7 +234,10 @@ export default function App() {
                 指过去即可 —— 已经发出去的链接不该 404。 */}
             <Route path="community-market"
                    element={<Navigate to="/capabilities?tab=community" replace />} />
-            <Route path="schedules" element={<Schedules />} />
+            <Route path="automation" element={<Automation />} />
+            {/* 「定时任务」升级成了「自动化」。老链接（收件箱里的、书签里的）带着 ?task= 过来，
+                落到对应的环节上。 */}
+            <Route path="schedules" element={<SchedulesRedirect />} />
             <Route path="dashboard" element={<Home />} />
             <Route path="store" element={<Store />} />
             <Route path="asin/:asin" element={<AsinDetail />} />
@@ -247,6 +258,7 @@ export default function App() {
             <Route path="freight" element={<Navigate to="/dashboard" replace />} />
             <Route path="market" element={<Market />} />
             <Route path="playbook" element={<Playbook />} />
+            <Route path="keywords" element={<KeywordStrategy />} />
             <Route path="users" element={<Users />} />
             {/* AI 问答 / AI 生图已并入任务台：问答就是任务台不带工具的那一档，
                 作图由任务台的 image_generate 工具直接调同一条链路。老书签和老会话

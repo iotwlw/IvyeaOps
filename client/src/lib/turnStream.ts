@@ -24,13 +24,23 @@ import {
   type IvyeaQuestionRequest,
   type IvyeaStreamHandlers,
 } from "../api/ivyeaAgent";
-import type { MatchedSkill } from "../components/console/ActivityFeed";
 import { mergeStep, noteStep, stepFromEvent, type ConsoleStep } from "./stepLabels";
+
+/** 这一轮命中的技能（检索结果），流里来、活动流里显示。 */
+export type MatchedSkill = { id: string; title: string; domain?: string; score?: number };
 
 /** 老版本 agent 的自由文本叙述最多保留最近几行 —— 长任务的叙述能有几十条。 */
 const MAX_NOTES = 12;
 /** 一轮里最多留多少段思考。再多界面上也翻不完，而 state 每次 patch 都要拷一遍。 */
 const THOUGHTS_MAX = 60;
+/**
+ * 还没成段的那一段思考，**只留开头**这么多字。
+ *
+ * 原来留的是尾部（滑动窗口）。那一行因此永远在变：字一多，开头就开始往前漂，
+ * 整行文字不停左移 —— 上下不跳了，一行之内照样在抖。留开头则前缀恒定，
+ * 后面的字进省略号，视觉上是静止的。
+ */
+const REASONING_HEAD = 400;
 
 /**
  * 正文被门禁打回重写时，在时间线上留一行 —— 气泡里那一稿被清掉了，
@@ -49,6 +59,7 @@ export type Thought = { seq: number; text: string };
 /** 被这层改写的那部分轮次状态。Console 的 Turn 是它的超集。 */
 export type TurnPatchable = {
   text: string;
+  failed?: boolean;
   steps?: ConsoleStep[];
   thoughts?: Thought[];
   skills?: MatchedSkill[];
@@ -135,7 +146,7 @@ export function createTurnStream(deps: TurnStreamDeps): TurnStream {
     pending = "";
     pendingThink = "";
     if (add) deps.patch((t) => ({ text: t.text + add }));
-    if (think) deps.patch((t) => ({ reasoning: ((t.reasoning || "") + think).slice(0, 400) }));
+    if (think) deps.patch((t) => ({ reasoning: ((t.reasoning || "") + think).slice(0, REASONING_HEAD) }));
     if (add || think) deps.onTick?.();
   };
   const schedule = () => {
@@ -191,6 +202,9 @@ export function createTurnStream(deps: TurnStreamDeps): TurnStream {
   };
 
   const handlers: IvyeaStreamHandlers = {
+    onResultCard: (d) => deps.patch((t) => ({
+      steps: (t.steps || []).map((s) => (s.key === d?.id && d.card ? { ...s, cards: [...(s.cards || []), d.card] } : s)),
+    })),
     onFileChange: (d) => deps.setFileChanges((prev) => [...prev, d]),
     /**
      * 接进活轮日志 —— 它**从头回放**：live_turn.follow 里 sent_len 从 0 起，
@@ -317,6 +331,20 @@ export function createTurnStream(deps: TurnStreamDeps): TurnStream {
         // 字凭空少了，必须说一声 —— 否则用户只会看到回答突然被清空。
         steps: mergeStep(t.steps || [], noteStep(note, noteSeq++)),
       }));
+    },
+    // 模型报错 / 额度不足：agent 明说这一轮失败了。已经流出来的正文封成一段留着，
+    // 再说清是哪一类问题、下一步做什么 —— 没有这个处理器，流会安静地结束，
+    // 界面上只剩一个空气泡。
+    onError: (d) => {
+      finishFlush();
+      sealSegment();
+      finalText = "";                    // 失败的轮次不生成跟进建议
+      const raw = String((typeof d === "string" ? d : d?.detail || d?.error) || "模型暂不可用").slice(0, 300);
+      const label = String(d?.error_label || "");
+      deps.patch({
+        failed: true,
+        text: label ? `${label}\n${d?.hint ? `下一步：${d.hint}\n` : ""}原始报错：${raw}` : raw,
+      });
     },
     // 用户按了停止：把手里那一帧落地（已经流出来的字是真跑出来的，不能吞掉），
     // 并在时间线上留一行 —— 否则界面只是"忽然不动了"，看不出是停了还是卡了。

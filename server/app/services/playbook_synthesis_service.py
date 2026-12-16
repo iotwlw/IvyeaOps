@@ -4,15 +4,14 @@ Sibling of ``ai_synthesis_service`` but with a different deliverable: instead of
 a market-research report it produces a *copy-ready, on-site-only (纯白帽) launch
 playbook* for a given product + target price.
 
-Reuses the low-level streaming / fallback machinery from ``ai_synthesis_service``
-(CLI runners, apimart, deepseek, provider chain) — only the prompts and the two
+Reuses the low-level streaming machinery from ``ai_synthesis_service`` — only the prompts and the two
 public generators are new.
 
 Two entry points, mirroring the market module:
   • ``synthesize_native``  — ivyea-agent calls the Sorftime MCP tools itself,
                               then writes the playbook in one pass (preferred).
   • ``synthesize``         — fallback: caller pre-fetches the selected source, we feed
-                              it to the provider chain (deepseek / apimart / CLI).
+                              it to the main brain.
 """
 from __future__ import annotations
 
@@ -20,13 +19,8 @@ from typing import Any, AsyncGenerator, Dict
 
 from app.services.ai_synthesis_service import (
     _NATIVE_SYSTEM,
-    run_ivyea_native,
-    _text_provider_chain,
-    _try_apimart,
-    _try_assistant,
-    _try_cli,
-    _try_deepseek,
-    _try_ivyea_agent,
+    _stream_or_error,
+    run_native,
 )
 
 # ── Sorftime data-collection instructions (MCP-native path only) ──────────────
@@ -267,7 +261,7 @@ def _native_prompt(mode: str, query: str, marketplace: str, price: str, cost: st
 
 def _fallback_prompt(
     mode: str, query: str, marketplace: str, price: str, cost: str, data: Dict[str, Any],
-    source: str = "Sorftime",
+    source: str = "Sorftime", extra: str = "",
 ) -> str:
     from app.services.sorftime_service import summarize_for_prompt
     # Per-source budget — see ai_synthesis_service._build_prompt.
@@ -277,7 +271,7 @@ def _fallback_prompt(
         f"请根据下方 {source} 原始数据，生成完整的白帽站内打法手册。\n\n"
     )
     body = _fill(_PLAYBOOK_TEMPLATE, query, marketplace, price, cost)
-    return f"{head}{body}\n\n---\n原始数据（来自{source}）：\n{data_summary}"
+    return f"{head}{body}\n\n---\n原始数据（来自{source}）：\n{data_summary}{extra}"
 
 
 async def synthesize_native(
@@ -290,19 +284,20 @@ async def synthesize_native(
     """MCP-native path: the agent fetches Sorftime data via MCP, then writes the
     playbook. Yields (provider, chunk); on failure yields ('error', detail).
 
-    Runs on ivyea-agent (2026-08-06; previously hermes) — same MCP-native shape
-    as ``ai_synthesis_service.synthesize_native``."""
+    跑在全局智能体上，和 ``ai_synthesis_service.synthesize_native`` 同一条路。"""
+    from app.services.agent_backends import registry
+    backend = registry.current()
     prompt = _native_prompt(mode, query, marketplace, price, cost)
     try:
-        report = await run_ivyea_native(prompt, _NATIVE_SYSTEM.format(
+        report = await run_native(prompt, _NATIVE_SYSTEM.format(
             role="打法生成智能体", deliv="打法手册"))
     except Exception as exc:  # noqa: BLE001
-        yield "error", f"IvyeaAgent 原生取数失败：{exc}"
+        yield "error", f"{backend.label} 自己取数没成：{exc}"
         return
     if not report:
-        yield "error", "IvyeaAgent 无输出"
+        yield "error", f"{backend.label} 没有输出"
         return
-    yield "ivyea-agent", report
+    yield backend.id, report
 
 
 async def synthesize(
@@ -312,43 +307,10 @@ async def synthesize(
     price: str,
     cost: str,
     data: Dict[str, Any],
-    skip_agent: bool = False,
     source: str = "Sorftime",
+    extra: str = "",
 ) -> AsyncGenerator[tuple[str, str], None]:
-    """Fallback path: feed pre-fetched selected-source data to the provider chain
-    (ivyea-agent / deepseek / assistant / codex / claude). Yields (provider, chunk); on total
-    failure yields ('error', diagnostic).
-
-    skip_agent=True drops ivyea-agent (caller is already the agent — the panel bridge)."""
-    prompt = _fallback_prompt(mode, query, marketplace, price, cost, data, source=source)
-    failures: list[str] = []
-    # 2026-08-06: hermes 已不在 _text_provider_chain() 的候选里（见 _VALID_TEXT_PROVIDERS），
-    # 这里不必再单独过滤；兜底顺序按真实可用性排（deepseek 用官方 key，assistant 槽随用户配置）。
-    chain = _text_provider_chain() or ["deepseek", "assistant", "codex", "claude"]
-    if skip_agent:
-        chain = [p for p in chain if p != "ivyea-agent"]
-
-    for provider in chain:
-        if provider == "ivyea-agent":
-            gen = _try_ivyea_agent(prompt, failures)
-        elif provider == "deepseek":
-            gen = _try_deepseek(prompt, failures)
-        elif provider == "apimart":
-            gen = _try_apimart(prompt, failures)
-        elif provider == "assistant":
-            gen = _try_assistant(prompt, failures)
-        else:
-            gen = _try_cli(provider, prompt, failures)
-        got_real_chunk = False
-        async for prov, chunk in gen:
-            yield prov, chunk
-            if prov != "_attempt":
-                got_real_chunk = True
-        if got_real_chunk:
-            return
-
-    yield "error", (
-        "所有文本 AI 提供商均不可用：\n"
-        + "\n".join(f"  • {f}" for f in failures)
-        + f"\n\n当前提供商顺序：{', '.join(chain) or '（空）'}"
-    )
+    """用已经取好的数据写打法手册。yield (provider, 文本)，失败 yield ('error', 原因)。"""
+    prompt = _fallback_prompt(mode, query, marketplace, price, cost, data, source=source, extra=extra)
+    async for prov, chunk in _stream_or_error(prompt):
+        yield prov, chunk

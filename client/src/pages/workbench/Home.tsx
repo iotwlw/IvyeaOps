@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { groupedStoreOptions } from "../../lib/storeGroups";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { lazyRetry } from "../../lib/lazyRetry";
 import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import KeywordMonitor from "./home/KeywordMonitor";
 import AsinMonitor from "./home/AsinMonitor";
@@ -42,15 +44,16 @@ import { useAuth } from "../../App";
  */
 
 // 经营侧：全部 lazy，理由见上。
-const PromoCalendar = lazy(() => import("./home/PromoCalendar"));
-const AdsBoard = lazy(() => import("./home/AdsBoard"));
-const LingXingSuggest = lazy(() => import("./LingXingSuggest"));
-const LingXingOperate = lazy(() => import("./LingXingOperate"));
-const LingXingBrowse = lazy(() => import("./LingXingBrowse"));
-const LingXingAudit = lazy(() => import("./LingXingAudit"));
-const LingXingConfig = lazy(() => import("./LingXingConfig"));
-const ProfitBoard = lazy(() => import("./home/ProfitBoard"));
-const InventoryBoard = lazy(() => import("./home/InventoryBoard"));
+const PromoCalendar = lazyRetry(() => import("./home/PromoCalendar"));
+const AdsBoard = lazyRetry(() => import("./home/AdsBoard"));
+const LingXingSuggest = lazyRetry(() => import("./LingXingSuggest"));
+const LingXingOperate = lazyRetry(() => import("./LingXingOperate"));
+const LingXingBrowse = lazyRetry(() => import("./LingXingBrowse"));
+const LingXingAudit = lazyRetry(() => import("./LingXingAudit"));
+// 「配置」页和系统配置里的「领星」连接卡是同一个组件：凭据只有一处表单。
+const LingxingPanel = lazyRetry(() => import("./settings/LingxingPanel"));
+const ProfitBoard = lazyRetry(() => import("./home/ProfitBoard"));
+const InventoryBoard = lazyRetry(() => import("./home/InventoryBoard"));
 
 const STORAGE_MKT = "ivyea-ops-pulse-marketplace";
 const STORAGE_TAB = "ivyea-ops-home-tab";
@@ -106,8 +109,6 @@ function sideOf(v: string | null): TabGroup | null {
   return TABS.find((t) => t.key === v)?.group ?? null;
 }
 
-/** 促销/广告这两块自带 .cp-page（内部已有滚动与内边距）；领星那几块是普通文档流。 */
-const SELF_SCROLLING: HomeTab[] = ["promo", "ads"];
 
 // Shown when the chosen data source has no backend wired yet.
 function DataSourcePlaceholder({ name }: { name: string }) {
@@ -175,7 +176,7 @@ function OpsActions({ tab, adsSeg, onOpenConfig }: { tab: HomeTab; adsSeg: AdsSe
       )}
       {o.enabled && perStore && sellers.length > 0 && (
         <Select<string> icon="store" value={storeSid} onChange={setStoreSid}
-          options={sellers.map((x) => ({ value: String(x.sid), label: String(x.name || x.sid), sub: String(x.sid) }))} />
+          options={groupedStoreOptions(sellers, (x) => String(x.sid))} />
       )}
       <Button icon="lingxing" onClick={onOpenConfig} title="数据浏览 / 审计 / 配置">领星工具</Button>
     </div>
@@ -274,7 +275,7 @@ function LingXingToolsDialog({ panel, setPanel, onClose }: {
             <LingXingBrowse datasets={datasets} active={dataset} setActive={setDataset} storeSid={storeSid} />
           )}
           {panel === "audit" && <LingXingAudit />}
-          {panel === "config" && <LingXingConfig />}
+          {panel === "config" && <LingxingPanel />}
         </Suspense>
       </div>
     </AppDialog>
@@ -450,23 +451,21 @@ function Cockpit({ isAdmin, side }: { isAdmin: boolean; side: TabGroup }) {
       <div className="home-tab-body wb-enter"
            key={isOps ? tab : tab + ":" + dataSource + ":" + marketplace}>
         {isOps ? (
-          // 领星那几块是普通文档流，塞进 .home-cockpit（height:100%;overflow:hidden）
-          // 会撑破外壳；促销/广告自带 .cp-page，自己会滚。
-          (SELF_SCROLLING.includes(tab) && !(tab === "ads" && adsSeg === "suggest")) ? (
+          // 经营侧每个标签都放进同一个滚动区：外壳 .home-cockpit 是 height:100% + overflow:hidden，
+          // 不包这一层，超出一屏的部分直接被裁掉、滚轮也滚不动。以前广告 / 促销被当成「自带 .cp-page
+          // 会自己滚」跳过了这一层，两个组件重做后根节点早就不是 .cp-page 了 —— 广告看板因此滚不动。
+          <div className="home-ops-scroll scroll-thin">
             <OpsTabBody tab={tab} adsSeg={adsSeg} setAdsSeg={setAdsSeg} onOpenConfig={openConfig} focusTicket={focusTicket}
                         onFocusConsumed={() => setFocusTicket("")}
                         onGoTickets={(id) => { if (id) setFocusTicket(id); setTab("tickets"); }} />
-          ) : (
-            <div className="home-ops-scroll">
-              <OpsTabBody tab={tab} adsSeg={adsSeg} setAdsSeg={setAdsSeg} onOpenConfig={openConfig} focusTicket={focusTicket}
-                          onFocusConsumed={() => setFocusTicket("")}
-                          onGoTickets={(id) => { if (id) setFocusTicket(id); setTab("tickets"); }} />
-            </div>
-          )
+          </div>
         ) : !dsReady ? (
           <DataSourcePlaceholder name={dataSourceMeta(dataSource, "home").name} />
         ) : (
-          <>
+          // 四个标签都在同一个滚动区里。外壳 .home-cockpit 是 overflow:hidden（为了让经营侧的
+          // 广告看板自己管滚动），以前只有「大盘」包了这一层，关键词 / 竞品 / 自有 ASIN 超出一屏
+          // 的部分直接被裁掉、滚不动。
+          <div className="home-merged-scroll scroll-thin">
             {tab === "keyword" && <KeywordMonitor marketplace={marketplace} dataSource={dataSource} />}
             {tab === "competitor" && (
               <AsinMonitor kind="competitor" marketplace={marketplace} dataSource={dataSource} onChanged={() => setAlertReloadKey((k) => k + 1)} />
@@ -477,15 +476,13 @@ function Cockpit({ isAdmin, side }: { isAdmin: boolean; side: TabGroup }) {
             {tab === "market" && (
               // 两个组件各自是 .pulse-page（自带 height:100% 的滚动区）。叠在一起要由
               // 外层统一滚，否则就是一页里两个各滚各的框。
-              <div className="home-merged-scroll scroll-thin">
-                <div className="dsx-stack">
-                  <MarketTraffic marketplace={marketplace} dataSource={dataSource} />
-                  {/* 原「类目大盘」：一次性的类目快照（头部卖家、价格带），接在趋势下面。 */}
-                  <CategoryWatch marketplace={marketplace} dataSource={dataSource} />
-                </div>
+              <div className="dsx-stack">
+                <MarketTraffic marketplace={marketplace} dataSource={dataSource} />
+                {/* 原「类目大盘」：一次性的类目快照（头部卖家、价格带），接在趋势下面。 */}
+                <CategoryWatch marketplace={marketplace} dataSource={dataSource} />
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
 

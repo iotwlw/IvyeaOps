@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import MailView from "./inbox/MailView";
 import {
   INBOX_CHANGED_EVENT, fetchInbox, markInboxAllRead, markInboxRead,
   type InboxItem, type InboxKind, type InboxResult,
@@ -19,23 +20,49 @@ import { Button, Card, EmptyState, MetaItem, Notice, PageHeader, Pill, Segmented
 type Filter = "all" | "todo" | InboxKind;
 
 const KIND_ZH: Record<InboxKind, string> = {
-  approval: "审批", ticket: "工单", connection: "连接", alert: "异动", schedule: "定时任务",
+  approval: "审批", ticket: "工单", connection: "连接", alert: "异动", schedule: "定时任务", mail: "买家来信", quota: "AI 额度",
 };
 const KIND_ICON: Record<InboxKind, string> = {
-  approval: "approval", ticket: "todo", connection: "lingxing", alert: "bell", schedule: "schedule",
+  approval: "approval", ticket: "todo", connection: "lingxing", alert: "bell", schedule: "schedule", mail: "mail", quota: "gauge",
 };
+
+/** 看起来像机器原文的报错：HTTP 状态行、JSON、Python 异常。 */
+const RAW_ERR = /^(HTTP \d{3}\b|\{|\[|Traceback|[A-Z][A-Za-z]+Error\b)/;
 
 function announce() {
   window.dispatchEvent(new CustomEvent(INBOX_CHANGED_EVENT));
+}
+
+/**
+ * 摘要是后端用「 · 」拼好的一串。时限和进度那几段单独上色：
+ * 「已超过 24 小时」「不到 1 小时」红，6 小时以内橙；「草稿已写好」绿。整句一样灰时看不出哪封急。
+ */
+function bodyParts(body: string) {
+  const parts = body.split(" · ");
+  if (parts.length < 2 && !/还剩|已超过|不到 1 小时|草稿已写好/.test(body)) return body;
+  const tone = (p: string) => {
+    if (/已超过|不到 1 小时/.test(p)) return "bad";
+    const h = /还剩 (\d+) 小时/.exec(p);
+    if (h) return Number(h[1]) <= 6 ? "warn" : "";
+    if (/草稿已写好/.test(p)) return "good";
+    return "";
+  };
+  return parts.map((p, i) => (
+    <span key={i}>{i > 0 && " · "}{tone(p) ? <b className={"ibx-tone " + tone(p)}>{p}</b> : p}</span>
+  ));
 }
 
 export default function Inbox() {
   const [data, setData] = useState<InboxResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
   const navigate = useNavigate();
   const seq = useRef(0);
+  // ?mail=<id>：买家来信在收件箱里就地打开（看原话、改草稿、发送），不另开一个板块。
+  const [params, setParams] = useSearchParams();
+  // ?filter=mail：自动化页「买家来信」环节的「去看」直接落到这一类
+  const [filter, setFilter] = useState<Filter>(() => (params.get("filter") as Filter) || "all");
+  const mailId = params.get("mail") || "";
 
   const load = useCallback(async () => {
     const my = ++seq.current;
@@ -100,7 +127,10 @@ export default function Inbox() {
             <span className="ibx-title">{it.title}</span>
             {it.level === "crit" && <Pill tone="bad">紧急</Pill>}
           </span>
-          {it.body && <span className="ibx-body">{it.body}</span>}
+          {it.body && (RAW_ERR.test(it.body)
+            // 原始报错（HTTP 400: {"error":…}）：一行等宽浅色，悬停看全文 —— 不让一串 JSON 抢标题的戏
+            ? <span className="ibx-body rf-err-line" title={it.body}>{it.body}</span>
+            : <span className="ibx-body">{bodyParts(it.body)}</span>)}
         </span>
         <span className="ibx-side">
           <span className="ibx-when dsx-num">{fmtWhen(it.ts)}</span>
@@ -110,6 +140,14 @@ export default function Inbox() {
       </button>
     </li>
   );
+
+  if (mailId) {
+    return (
+      <MailView id={mailId}
+        onBack={() => { params.delete("mail"); setParams(params, { replace: true }); void load(); }}
+        onChanged={() => { announce(); void load(); }} />
+    );
+  }
 
   return (
     <div className="ib-page dsx-enter">
@@ -124,8 +162,12 @@ export default function Inbox() {
           <Segmented<Filter> value={filter} onChange={setFilter} options={[
             { value: "all", label: "全部" },
             { value: "todo", label: "要处理", count: todo || undefined },
+            ...(counts.mail || (data?.items || []).some((it) => it.kind === "mail")
+              ? [{ value: "mail" as Filter, label: "买家来信", count: counts.mail }] : []),
             { value: "alert", label: "异动", count: counts.alert },
             { value: "schedule", label: "定时任务", count: counts.schedule },
+            ...((data?.items || []).some((it) => it.kind === "quota")
+              ? [{ value: "quota" as Filter, label: "AI 额度", count: counts.quota }] : []),
           ]} />
         }
       />
@@ -135,7 +177,7 @@ export default function Inbox() {
       {loading && !data ? <Card><Skeleton rows={4} height={20} /></Card> : items.length === 0 ? (
         <Card>
           <EmptyState icon="bell" title={filter === "all" ? "收件箱是空的" : "这一类没有消息"}
-            desc={filter === "all" ? "Agent 停下来等你确认、领星工单、ASIN 异动和定时任务的结果，都会出现在这里。" : undefined} />
+            desc={filter === "all" ? "Agent 停下来等你确认、领星工单、买家来信、ASIN 异动和定时任务的结果，都会出现在这里。" : undefined} />
         </Card>
       ) : (
         <div className="dsx-stack">

@@ -9,49 +9,27 @@ import json
 from pathlib import Path
 from typing import Any, Dict
 
+#: 下线的键。值原样留在配置文件里（回退版本还读得到），但不再进默认值、不给界面、不收写入。
+#: 只有 core/settings_migrate 会读它们，把还在用的账号搬到新槽。
+RETIRED: Dict[str, Any] = {
+    "apimart_key": "", "apimart_base": "", "text_ai_providers": "", "vision_ai_providers": "",
+    "deepseek_api_key": "", "openai_api_key": "", "dashboard_url": "",
+    "assistant_provider": "", "assistant_model": "", "assistant_vision_model": "", "assistant_api_key": "", "assistant_base_url": "",
+    "hermes_provider": "", "hermes_model": "", "hermes_api_key": "", "hermes_base_url": "",
+    "hermes_fallback_provider": "", "hermes_fallback_model": "", "hermes_fallback_api_key": "", "hermes_fallback_base_url": "",
+    # 2026-12-10 下线：审计单独指定执行器。界面上从来没有这一项，存量值全是早年迁移脚本写的
+    # （hermes → ivyea-agent），不是用户选的；留着它，换了全局智能体审计也还跑在老的那家上。
+    # 现在审计「自动」一律跟随全局智能体；没换过全局的老装机全局就是 IvyeaAgent，行为不变。
+    "audit_default_runner": "",
+}
+
 _DEFAULTS: Dict[str, Any] = {
-    # AI — single Apimart key serves two distinct purposes:
-    #   1. Image generation (gpt-image-2, /v1/images/generations) — used by Listing module
-    #   2. (Optional) Text generation (Claude models, /v1/messages) — only if user opts in
-    "apimart_key": "",
-    "apimart_base": "https://api.apimart.ai/v1",
-    # Comma-separated text-AI fallback chain for market research / ad-audit /
-    # AI digest etc. Tried in order. 'assistant' = the global fallback text
-    # model (the AI 问答 slot, assistant_*). New installs do not depend on
-    # Hermes/GBrain; CLI agents are optional enhancement paths.
-    # Valid values: ivyea-agent, assistant, deepseek, codex, claude, hermes
-    "text_ai_providers": "ivyea-agent,assistant,deepseek,codex,claude",
-    "deepseek_api_key": "",     # dedicated DeepSeek key (only used when 'deepseek' in text_ai_providers)
-    # Comma-separated vision-AI fallback chain (for skills that accept file/image inputs).
-    # Tried in order; first provider with a configured key wins.
-    # Valid values: apimart (Claude Vision), openai (GPT-4o), assistant (custom provider)
-    "vision_ai_providers": "openai,assistant",
-    # 资讯板块 RSS 源（留空用内置默认源）。每行一个：url | 来源名 | 分类
-    # 分类 ∈ {ai_industry, amazon_seller}，省略默认 ai_industry。
-    # Hermes LLM — primary model (written to ~/.hermes/.env + config.yaml)
-    # provider: deepseek | anthropic | openai | openrouter | google | groq | together | custom
-    # Saving any of these auto-syncs into Hermes config; no gateway restart needed.
-    "hermes_provider": "",
-    "hermes_model": "",
-    "hermes_api_key": "",
-    "hermes_base_url": "",   # leave empty to use provider default
-    # Hermes LLM — fallback model (used when primary is rate-limited / down)
-    "hermes_fallback_provider": "",
-    "hermes_fallback_model": "",
-    "hermes_fallback_api_key": "",
-    "hermes_fallback_base_url": "",
-    # AI 问答（直连大模型，不走智能体）— leave empty to fall back to
-    # the default deepseek→apimart chain.
-    "assistant_provider": "",     # deepseek | anthropic | openai | openrouter | ...
-    "assistant_model": "",
-    "assistant_vision_model": "",  # 旧字段：视觉模型曾挂在全局兜底槽下（保留兼容，新配置用 vision_*）
-    # 独立视觉复核槽：Listing 成图质检等看图任务；与全局兜底彻底解耦
+    # ── 模型只有三槽：主脑（ivyea_agent_*）、看图（vision_*）、生图（image_*）──
+    # 看图：主脑自己能看图时可以空着。Listing 成图质检、竞品套图分析用它。
     "vision_provider": "",
     "vision_model": "",
     "vision_api_key": "",
     "vision_base_url": "",
-    "assistant_api_key": "",
-    "assistant_base_url": "",
     # IvyeaAgent local service — primary embedded agent/runtime. New installs
     # should not need to edit these; they are here so self-hosted deployments can
     # point Ops at a different local/remote agent service if needed.
@@ -62,10 +40,10 @@ _DEFAULTS: Dict[str, Any] = {
     "ivyea_agent_model": "",
     "ivyea_agent_api_key": "",
     "ivyea_agent_base_url": "",
-    # AI 生图（默认 Apimart gpt-image-2）— leave empty to use apimart_key.
-    "image_model": "",            # default gpt-image-2
-    "image_api_key": "",          # empty = reuse apimart_key
-    "image_base_url": "",         # empty = reuse apimart_base
+    # 生图：任务台作图、图片翻译、Listing 出图共用（services/image_model.py）
+    "image_model": "",
+    "image_api_key": "",
+    "image_base_url": "",
     # 语义检索的 embedding 配置曾经在这里（gbrain_embed_*），已随 GBrain 一起移除：
     # 知识库前门是 IvyeaAgent，它的检索后端由 agent 自己管（ivyea retrieval embeddings），
     # 这三个键写的是 ~/.gbrain/config.json，配了对 agent 一点作用都没有——纯误导。
@@ -78,7 +56,6 @@ _DEFAULTS: Dict[str, Any] = {
     "custom_data_sources": "",
     # 知识库文件根目录（笔记/上传落盘位置，与 GBrain 无关，前门是 IvyeaAgent）
     "brain_root": "",           # empty = use env / default /root/brain
-    "openai_api_key": "",       # 视觉识别（AI 图片分析）用的 OpenAI key
     # 通知渠道（见 services/notify）。notify_webhook 留空则退回 alert_webhook，
     # 老部署不用重配。notify_events 存 JSON 数组，留空用 notify.DEFAULT_EVENTS。
     "notify_webhook": "",
@@ -102,7 +79,6 @@ _DEFAULTS: Dict[str, Any] = {
     "alert_sustain": 5,
     "alert_cooldown": 30,
     # Embedded service URLs (frontend iframes)
-    "dashboard_url": "",
     "terminal_url": "",
     # Account — stores new password hash set via UI (overrides IVYEA_OPS_PASSWORD_HASH)
     "password_hash": "",
@@ -122,6 +98,7 @@ _DEFAULTS: Dict[str, Any] = {
     # 关着的时候也不是"只能看"：安装包随时可以下载下来自己审、自己放进技能库。
     # 打开之后每次安装仍要逐条确认脚本清单 —— 开关只降低摩擦，不替用户判断。
     "skill_market_allow_class_b": False,
+    "models_migrated": False,   # settings_migrate 跑过没有
     "setup_done": False,
     # Auto bug-fix: when a feature/tool operation fails, offer to launch an AI
     # repair flow (hermes in an isolated worktree, review-first). Off by default
@@ -137,6 +114,12 @@ _DEFAULTS: Dict[str, Any] = {
     "lingxing_openapi_host": "https://openapi.lingxing.com",
     "lingxing_openapi_appid": "",
     "lingxing_openapi_secret": "",
+    # 额外的领星账号（多家公司 / 多个品牌，见 services/store_accounts）。JSON 数组，
+    # 其中 secret 字段由 store_accounts 自己加密（这个键名不命中 secret 关键词）。
+    # 默认空 = 老装机升级后只有主账号，行为一字不变。
+    "lingxing_accounts": "",
+    "lingxing_accounts_retired": "",   # 删过的账号编号（号段只增不复用）
+    "lingxing_primary_name": "",       # 主账号在多账号界面里显示的名字，空 = 「主账号」
     "lingxing_openapi_min_interval_ms": 340,  # conservative pacing (~3/s) to avoid bans
     # MCP backbone (optional — AI-native tools for the analysis agent once an
     # X-Mcp-Key is generated in 领星后台).
@@ -162,11 +145,12 @@ _DEFAULTS: Dict[str, Any] = {
     # Heterogeneous triple review: provider per persona (data-rigour / devil's-
     # advocate / business-balance). Missing provider falls back to the default
     # embedded text chain.
-    "lingxing_review_providers": "ivyea-agent,deepseek,assistant",
+    # global = 跟随全局智能体（系统配置 → 智能体）；也可填某家智能体 id 或 custom:<id>
+    "lingxing_review_providers": "global,global,global",
     # Model for the weekly advisory analysis (自动化建议). Same provider space as
-    # review (ivyea-agent/deepseek/assistant/hermes/claude/codex/custom:<id>);
+    # review (ivyea-agent/claude/codex/custom:<id>);
     # empty/unavailable falls back to the default embedded text chain.
-    "lingxing_analysis_provider": "ivyea-agent",
+    "lingxing_analysis_provider": "global",
     # Custom review/analysis model slots: JSON list of
     # {"id","label","base_url","api_key","model"} (OpenAI-compatible). Reference
     # in lingxing_review_providers as "custom:<id>". CLI agents
@@ -203,9 +187,22 @@ _DEFAULTS: Dict[str, Any] = {
     "lingxing_max_ops_per_run": 10,       # max write ops a single automation run may propose
     "lingxing_max_change_pct": 20,        # max +/- % change a single op may make (bid/budget)
     # Weekly advisory automation (P2 — analyse + recommend, never writes).
+    # 数据源金丝雀：每周用自己监控的词/ASIN/类目真调一遍 Sorftime，检查我们解析得出该有的字段。
+    # 每次约 30 点，所以默认关；接口清单比对（不花点）不受它控制，配了 Sorftime 就每天跑。
+    "source_canary_enabled": False,
+    # AI 额度监控（服务器监控 → AI 额度）：后台随机 20–40 分钟读一次各家命令行的订阅额度；
+    # 剩余额度跌到这几档时进收件箱（逗号分隔的百分数）。
+    "quota_auto_refresh": True,
+    "quota_alert_pct": "20,10,5",
+    # AI 命令行多账号（服务器监控 → AI 额度）：当前账号剩得 ≤ 这个百分数时自动切到剩得最多的账号。
+    # 默认关：不做设置的老用户和以前一样，只有手动切换。
+    "cli_accounts_auto_switch": False,
+    "cli_accounts_switch_at": 5,
+    "cli_accounts_resume": True,           # 撞上限后自动接着做（ADR-0074）
     "lingxing_auto_enabled": False,       # master enable for the scheduled run (default off)
     "lingxing_auto_weekday": 0,           # 0=Mon … 6=Sun
     "lingxing_auto_hour": 9,              # local hour to fire
+    "lingxing_auto_minute": 0,            # local minute to fire
     "lingxing_auto_report_days": 7,       # how many days of ad reports to aggregate
     "lingxing_auto_stores": "",           # sids scope (csv); empty = all accessible stores
     "lingxing_auto_max_campaigns": 40,    # cap campaigns sent to the model per run
@@ -247,6 +244,18 @@ _DEFAULTS: Dict[str, Any] = {
     "bi_sync_enabled": False,
     "bi_backfill_days": 90,               # 回填多少天（领星单次跨度上限 92 天，这里按天调，不受限）
     "bi_currency": "CNY",                 # 金额折算币种：CNY / USD（领星按它的汇率折算）
+    # --- 买家来信（邮箱接入，ADR-0044）---------------------------------------
+    # 只填地址 + 授权码；服务器按后缀 / MX 推断（services/mail_providers）。端口 0 = 自动。
+    # 默认关：mail_enabled 在用户点「连接」成功后才打开 —— 装上不动它就什么都不会发生。
+    "mail_address": "",
+    "mail_password": "",                  # 授权码（名字带 password，会自动加密落盘）
+    "mail_imap_host": "",
+    "mail_imap_port": 0,
+    "mail_smtp_host": "",
+    "mail_smtp_port": 0,
+    "mail_enabled": False,
+    "mail_poll_minutes": 5,
+    "mail_auto_draft": False,             # 新邮件自动起草回复（仍要人点发送）；自动化页「回复起草」环节开关
     # 注意：促销临期 / 广告异常的**飞书提醒不在这里**，在 IvyeaAgent 的巡检规则里
     # （它有节流去重、卡片版式、审批按钮和定时器）。这边再放一套阈值只会变成
     # 两处配置打架、或者一个根本不生效的开关。阈值在「系统配置 → 飞书」那一屏。
@@ -270,12 +279,20 @@ _DEFAULTS: Dict[str, Any] = {
     "dsh_sessions_dir": "",      # /root/.dsh/sessions (DeepSeek Harness 会话)
     "hermes_node_bin": "",       # /root/.hermes/node/bin (PATH augment for spawns)
     "bun_bin": "",               # /root/.bun/bin (bun-based CLIs)
-    # ASIN/广告审计的默认执行智能体（选择器里 "auto" 解析到它）。默认 hermes——它是
-    # IvyeaOps 配好 skill + 数据源 MCP 的 runner，审计才能出结构化报告。空=hermes。
-    "audit_default_runner": "hermes",
+    # ASIN/广告审计的「自动」= 全局智能体。以前另有一个 audit_default_runner 单独给审计指定，
+    # 已下线（见 RETIRED 的注释）。
+    # ── 全局智能体（2026-12-09，ADR-0063）─────────────────────────────────
+    # 空 = IvyeaAgent。所有板块的 AI（文本/看图/带工具取数）都跟随它。
+    "global_agent": "",
+    # 各家智能体用哪个模型：JSON {"claude": "sonnet", "codex": "gpt-5.5"}；空 = 用它自己的默认
+    "agent_models": "",
+    # 同时最多跑几个外部智能体命令行（每个都是一个子进程，吃内存）
+    "agent_cli_concurrency": 3,
+    "antigravity_bin": "",       # agy 可执行文件（自动探测找不到时手填）
 }
 
 _ENV_MAP: Dict[str, str] = {
+    # 下线的键：只有 settings_migrate 第一次启动时读
     "apimart_key": "APIMART_KEY",
     "text_ai_providers": "IVYEA_OPS_TEXT_AI_PROVIDERS",
     "ivyea_agent_url": "IVYEA_AGENT_URL",
@@ -344,6 +361,17 @@ def load() -> Dict[str, Any]:
     return result
 
 
+def visible() -> Dict[str, Any]:
+    """给界面的那份：不含内部标记。"""
+    # lingxing_accounts 里是加密后的 AppSecret，界面走 /api/lingxing/accounts 拿脱敏的那份
+    return {k: v for k, v in load().items() if k not in ("models_migrated", "lingxing_accounts")}
+
+
+def legacy() -> Dict[str, Any]:
+    """下线的键现在的值（文件里的，没有就看环境变量）。只给 settings_migrate 用。"""
+    return {k: get(k, v) or v for k, v in RETIRED.items()}
+
+
 def get(key: str, default: Any = None) -> Any:
     """Read one setting; empty/missing falls back to env var then default."""
     stored = _read_file()
@@ -375,7 +403,9 @@ def save(updates: Dict[str, Any]) -> Dict[str, Any]:
     # 落盘前把凭据字段加密。注意返回给调用方的仍然是**明文** current ——
     # 保存后前端要回显、runner 配置同步要用真值。
     from app.core import secrets as _secrets
-    on_disk = _secrets.encrypt_mapping(current)
+    # 下线的键不给读也不收写，但**原样留着**：回退到旧版本还要用
+    kept = {k: v for k, v in _read_file().items() if k in RETIRED}
+    on_disk = _secrets.encrypt_mapping({**kept, **current})
     tmp.write_text(json.dumps(on_disk, ensure_ascii=False, indent=2), "utf-8")
     tmp.replace(p)
     # 只记**改了哪些键**，不记值 —— 值里全是凭据，留痕的目的是"谁改了什么设置"，

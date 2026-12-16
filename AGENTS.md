@@ -87,6 +87,59 @@ systemctl restart ivyea-ops     # 改后端后重启生效
 - 环境变量前缀是 `IVYEA_OPS_*`，迁移老部署时 `SECRET` 和 `PASSWORD_HASH` 的值要原样保留。
 - 生产机上**严禁宽泛的 `pkill -f`**，只杀精确 PID。
 - 新加的服务绑 `127.0.0.1`，通过主入口鉴权后代理。
+- **不按「是哪一家智能体」分叉**：全局智能体可插拔，调用方只问 `capabilities()` 上的旗子或可选协议
+  （`SharedConfigurable` / `KnowledgeHome` / `VisionChain`），每家的差异写进 `services/agent_backends/` 的适配器；
+  适配器要 ops 的东西走 `ops_port`，不 import 业务层。前后端都有守卫（`tests/test_architecture.py`、
+  `client/scripts/check-agent-neutral.mjs`），见 [ADR-0064](./docs/decisions/0064-agent-capabilities-not-identities.md)。
+- **Sorftime 的商品详情分两个接口**：`product_detail` 只有标题 / 品牌 / 价格 / 评分，**没有主图组和五点**；
+  主图组（`main_image`）、五点（`description`，`<br>` 分隔）、参数表在 `product_content`。`product_customers_say` 的站点参数叫
+  `site`（别的接口多是 `amz_site`）。返回体都包在 `{doc, data}` 里，测试桩也要照这个形状写（`sorftime_service.unwrap` 只认带 `doc` 的）。
+- **广告词要对着产品核**：关键词类功能不能只看字面相关度，先建产品画像（`insight/product_profile.py`）再逐词核对
+  （`insight/keyword_fit.py`），见 [ADR-0065](./docs/decisions/0065-keyword-strategy-reads-the-product.md)。
+- **同一套视觉层给几套主题共用，选择器写 `[data-family=…]`，不要逐个列主题 id**；家族里换了主色的成员
+  要把家族令牌块里所有带色相的变量重新定义一遍，CSS 里不许再写死颜色字面量（写成令牌）。两条都有守卫测试
+  （`test_theme_registry.py`），见 [ADR-0066](./docs/decisions/0066-theme-family-zhumo-and-quota-monitor.md)。
+- **一个主题家族的长相只写在自己的文件里**：朱墨（`[data-family="zhumo"]`）不读常春藤的 `--rf-*`；通用组件只认通用令牌
+  （`--x-data` / `--x-data-2` / `--x-solid` / `--x-hatch`），不读任何家族的私有变量。有守卫测试，见
+  [ADR-0067](./docs/decisions/0067-zhumo-own-family-browser-tabs-fab-accessories-keyword-sources.md)。
+- **表头 / 浏览器标签要不透明**：冻结列横滑时透明的 `thead th` 会透出底下的表头字；`--bt-page` 等于 `--bt-strip`
+  时选中的标签看不见。网格卡片列写 `minmax(0, 1fr)`，否则不换行的长标题会撑出容器。见
+  [ADR-0069](./docs/decisions/0069-audit-follows-global-sources-tool-glyphs-logo-tone.md)。
+- **页头三栏等宽时，右栏装不下不会撑宽整行**：`useHeaderFit` 要量 `.dsx-head-end` 自己的溢出，右栏不许在栏内折行，
+  否则会悄悄变成两行而不触发逐级收紧。
+- **Helium 10 的单位**：`niche_products` 价格是美分、`get_listing_details` 是美元；建议出价只有美元（非美元站点留空）；
+  每分钟最多 60 次调用。**西柚**：搜索量是周量（×52/12），费用看返回里的 `cost_credits`。
+- **报告的 `agent` / `source` 别在各报告的 `validate` 里收**：引擎 `jobs.clean_params` 统一收、统一校验，各报告的
+  `validate` 会丢掉不认识的键。AI 调用不用逐个传 `agent`（`ai.job_agent` 已下发）；新报告想换源就声明 `Kind.sources`，
+  只能 Sorftime 的写 `source_note` 说为什么。
+- **自定义源的看板能力对不上时先补提示表**（`custom_source_presets.py`，按端点域名），别在自动配置代码里按名字分叉；
+  路径从返回最外层写起，单位差异用 `scale`。行字段路径里带 `[0]` = 整包被当成一行，只会取到一个点。
+- **页面外框别用 `overflow-x: hidden`，用 `clip`**：hidden 会让外框变成滚动容器，吸顶页头（负外边距贴顶）的上沿被裁掉。
+  吸顶改成 `position: relative` 时要把负 `top` 一起清掉，不然整块再往上挪。
+- **悬浮球的位置只有 `lib/fabPosition` 一份**：新挂件不要自己存位置；页面底部有工具条就标 `data-fab-avoid`，别去改球的样式。
+- **SVG 的 `fill` / `stroke` 属性不认 `var()`**，主题色一律写进 `style` 或 CSS 类。
+- **AI 额度只走各家命令行自己的本地接口**（`services/quota/`），不读各家的登录凭据、不直接调它们的后端；
+  起子进程要用 `quota/proc.py`（沙箱 cwd、摘凭据、超时整组杀）。账号邮箱进页面和日志前要打码。
+- **多账号切换（`services/cli_accounts/`）是唯一碰登录文件的地方**：只整份原子搬运、搬前校验是完整 JSON，认账号只读
+  标识字段（账号 UUID），不取令牌。切号只换「当前生效的登录」，不要改成每号一个 `CLAUDE_CONFIG_DIR`（对话历史会分家）；
+  **绝不拿当前账号的副本跑命令行**（续期会顶掉正在用的登录）；新账号在临时目录里登录，别先退出当前号（新版会作废它）。
+  测试必须用临时 HOME，见 [ADR-0073](./docs/decisions/0073-cli-subscription-accounts-switch.md)。
+  **`codex login` 一启动就删掉所在 CODEX_HOME 的现有登录**：想看它输出什么也只能在隔离的 CODEX_HOME 里跑（开发时踩过，把维护者登出了）。
+- **撞上限（`kind="limit"`）只在适配器里认、在 `agent_backends/limits.py` 里处理**：新调用方用 `limits.run_task`，
+  别在调用方自己 catch 后按「是哪一家」重试；ops 起的 Claude 带 `IVYEA_OPS_TASK=1`，用户装的终端钩子据此不重复处理（ADR-0074）。
+- **说某家「没有某项数据」之前先实调**：选品曾把 Helium 10 / 西柚灰掉写「没有这几项」，其实缺的是适配器（ADR-0070）。
+  选品新增数据源 = `selection/source_<id>.py` + `sources.REGISTRY` 一行；类目报告从 Top100 用 `selection/topn` 算，别另写一份。
+  Helium 10 销量取 `child_monthly_sales`（父体 `monthly_sales` 会重复计）、价格是美分；西柚一次评估约 150 积分，
+  生成类目洞察资源一次 500，只走「附加项」（`sources.Option`，勾上才花）。**西柚没有买家声音**（评价分析只有分布），
+  别再写成「花 500 就有」（ADR-0071）。要额外花钱的数据一律登记成附加项，别在引擎 / 界面里按数据源分叉。
+- **给某个主题做的样式只挂在那个家族下，撤的时候只撤维护者点名的那一项**：朱墨的灰底标签条曾漏到全主题（ADR-0071），
+  回收时又把全主题都要的标签居中 / 浏览器式样式一起撤了（ADR-0072：维护者只要颜色恢复）。`browser-tabs.css` 有守卫
+  （给页头上底色的规则必须挂朱墨）；新加「给 X 主题」的规则挂 `html[data-family="x"]`。
+  验收「其它主题没变」：拿改动前的提交起一个验证台，逐主题截同一块比像素 —— **先确认截到的真是那套主题**
+  （读 `data-theme`）：验证台曾把迁移版本号写死，被迁移名单覆盖的主题都被换成了新默认。
+- **「全部已接的」只定义一处**：后端 `cross_source.ALL / is_all / all_ids`，前端 `lib/sourceScope`。新报告页要支持就复用，
+  别各写一份文案或判定；选某一家 = 只用那一家，不许悄悄扣别家额度（ADR-0072）。
+- **改 `custom_source_presets` 的提示即对已接入的源生效**（`runtime_spec` 只加不改）；要修已存映射里错的那项得重新自动配置。
 
 ## 想了解这个项目怎么走到今天
 
