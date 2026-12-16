@@ -23,16 +23,33 @@ def isolated(tmp_path, monkeypatch):
 
 
 def test_proxy_and_keys_are_encrypted_and_do_not_roundtrip_as_plaintext(tmp_path):
-    hs.save({"lingxing_proxy_secret": PROXY})
+    hs.save({"lingxing_proxy_secret": PROXY, "lingxing_enabled": True})
     disk = json.loads((tmp_path / "hub_settings.json").read_text("utf-8"))
+    assert disk["lingxing_proxy_secret"].startswith("enc:v1:")
+    # 不认识代理的旧进程既拿不到凭据，也不会尝试启动数据读取。
+    assert not set(disk) & {*SECRETS, "lingxing_openapi_appid", "lingxing_enabled", "lingxing_accounts"}
     visible = hs.visible()
     assert "lingxing_proxy_secret" not in visible
+    assert visible["lingxing_enabled"]
     for key, value in SECRETS.items():
+        assert disk["proxied_" + key].startswith("enc:v1:")
         assert visible[key] and visible[key] != value
     hs.save(visible)
-    for key, value in {**SECRETS, "lingxing_proxy_secret": PROXY}.items():
-        assert disk[key].startswith("enc:v1:")
-        assert hs.get(key) == value
+    assert hs.get("lingxing_proxy_secret") == PROXY
+    assert all(hs.get(key) == value for key, value in SECRETS.items())
+
+
+def test_lost_proxy_blocks_requests_until_explicitly_reset(tmp_path):
+    hs.save({"lingxing_proxy_secret": PROXY})
+    path = tmp_path / "hub_settings.json"
+    disk = json.loads(path.read_text("utf-8"))
+    del disk["lingxing_proxy_secret"]
+    path.write_text(json.dumps(disk), encoding="utf-8")
+    with pytest.raises(lo.LingXingProxyError):
+        lo.http_client()
+    hs.save({"lingxing_proxy_secret": None})
+    restored = json.loads(path.read_text("utf-8"))
+    assert all(restored[k].startswith("enc:v1:") and hs.get(k) == v for k, v in SECRETS.items())
 
 
 @pytest.mark.parametrize("bad", ["", "enc:v1:corrupt", "http://alice:sample@proxy.invalid:bad"])

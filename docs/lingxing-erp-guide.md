@@ -44,6 +44,8 @@ python -c "from getpass import getpass; from app.core import hub_settings as hs;
 
 工作台会加密保存代理地址。新请求立即生效，可在「系统配置 → 连接 → 领星」点「测试连接」，确认能读到店铺。需要固定出口时，请将代理的出口 IP 加入领星白名单。
 
+启用专用代理后，工作台将领星凭证和数据开关保存在带 `proxied_` 前缀的字段中，防止旧版程序用这些凭证绕过代理。升级或回退时请避免在旧版中保存设置，旧版会丢弃不认识的字段。备份时同时保留 `hub_settings.json` 和 `.master.key`。
+
 专用代理不受 `NO_PROXY` 影响。地址为空、无效、无法解密或代理不可达时，请求会失败，不会切换到其他出口。要恢复系统网络设置，用上面相同的环境执行 `python -c "from app.core import hub_settings as hs; hs.save({'lingxing_proxy_secret': None})"`。未配置过专用代理的部署沿用原有网络设置。
 
 ### 接多个领星账号（2026-12-03，ADR-0057）

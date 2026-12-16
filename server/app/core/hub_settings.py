@@ -336,6 +336,16 @@ _ENV_MAP: Dict[str, str] = {
 }
 
 
+# 专用代理下的凭据不能交给不认识代理的旧进程。只改落盘字段名，
+# 业务层和配置接口仍读原来的键。取消代理后再保存会恢复原字段名。
+_PROXIED_KEYS = {
+    key: "proxied_" + key for key in (
+        "lingxing_enabled", "lingxing_openapi_appid", "lingxing_openapi_secret",
+        "lingxing_mcp_key", "lingxing_accounts",
+    )
+}
+
+
 def _path() -> Path:
     from app.core.config import settings
     return settings.data_dir / "hub_settings.json"
@@ -355,7 +365,13 @@ def _read_file(*, strict: bool = False) -> Dict[str, Any]:
     # load() 和 get() 都走它 —— 放到上层去解，漏一条路径就是一处明文泄漏。
     # 没有 enc:v1: 前缀的值原样返回，老装机的明文配置照常能用。
     from app.core import secrets as _secrets
-    return _secrets.decrypt_mapping(raw)
+    stored = _secrets.decrypt_mapping(raw)
+    for key, protected in _PROXIED_KEYS.items():
+        if protected in stored:
+            stored[key] = stored.pop(protected)
+            if stored.get("lingxing_proxy_secret") is None:
+                stored["lingxing_proxy_secret"] = ""  # 代理丢失时阻止外联。
+    return stored
 
 
 def load(*, strict: bool = False) -> Dict[str, Any]:
@@ -422,6 +438,9 @@ def save(updates: Dict[str, Any]) -> Dict[str, Any]:
     # 下线的键不给读也不收写，但**原样留着**：回退到旧版本还要用
     kept = {k: v for k, v in _read_file().items() if k in RETIRED}
     on_disk = _secrets.encrypt_mapping({**kept, **current})
+    if current["lingxing_proxy_secret"] is not None:
+        for key, protected in _PROXIED_KEYS.items():
+            on_disk[protected] = on_disk.pop(key)
     tmp.write_text(json.dumps(on_disk, ensure_ascii=False, indent=2), "utf-8")
     tmp.replace(p)
     # 只记**改了哪些键**，不记值 —— 值里全是凭据，留痕的目的是"谁改了什么设置"，
