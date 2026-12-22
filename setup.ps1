@@ -1,5 +1,5 @@
-# ═══════════════════════════════════════════════════
-# IvyeaOps — Smart Installer for Windows
+﻿# ═══════════════════════════════════════════════════
+# VAmz — Smart Installer for Windows
 # Auto-detects & installs all dependencies
 # ═══════════════════════════════════════════════════
 
@@ -15,7 +15,7 @@ function Test-Command($cmd) {
 
 Write-Host ""
 Write-Host "  ╔═══════════════════════════════════════╗" -ForegroundColor Cyan
-Write-Host "  ║     IvyeaOps — Smart Installer         ║" -ForegroundColor Cyan
+Write-Host "  ║     VAmz — Smart Installer             ║" -ForegroundColor Cyan
 Write-Host "  ╚═══════════════════════════════════════╝" -ForegroundColor Cyan
 Write-Host ""
 
@@ -101,18 +101,19 @@ if (Test-Command "hermes") {
 Write-Host ""
 
 # ── Step 4: Clone repo ──
-Write-Status "Step 4/5 — Getting IvyeaOps..." "info"
+Write-Status "Step 4/5 — Getting VAmz..." "info"
 Write-Host ""
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoDir = $scriptDir
 
 if (Test-Path "$repoDir\docker-compose.yml") {
-    Write-Status "Already in IvyeaOps directory" "ok"
+    Write-Status "Already in VAmz directory" "ok"
 } else {
-    Write-Status "Cloning IvyeaOps..." "info"
-    $repoDir = "$env:USERPROFILE\ivyea-ops"
-    git clone https://github.com/Hector-xue/IvyeaOps.git $repoDir
+    Write-Status "Cloning VAmz..." "info"
+    $repoDir = "$env:USERPROFILE\VAmz"
+    git clone --single-branch --branch VAmz https://github.com/iotwlw/IvyeaOps.git $repoDir
+    if ($LASTEXITCODE -ne 0) { throw "Failed to clone VAmz." }
     Set-Location $repoDir
     Write-Status "Cloned to $repoDir" "ok"
 }
@@ -167,7 +168,7 @@ for ($i = 0; $i -lt 30; $i++) {
 Write-Host ""
 Write-Host "  ╔═══════════════════════════════════════╗" -ForegroundColor Green
 Write-Host "  ║                                       ║" -ForegroundColor Green
-Write-Host "  ║   IvyeaOps is ready!                   ║" -ForegroundColor Green
+Write-Host "  ║   VAmz is ready!                       ║" -ForegroundColor Green
 Write-Host "  ║                                       ║" -ForegroundColor Green
 Write-Host "  ║   Open: http://localhost:$port           ║" -ForegroundColor Green
 Write-Host "  ║                                       ║" -ForegroundColor Green

@@ -34,28 +34,34 @@ bash scripts/update.sh
 
 **Windows x64 免 Python 包** —— 优先在网页侧边栏更新：
 
-打开 IvyeaOps 后，侧边栏左下角会显示当前版本。检测到新版本时，版本号旁会出现红点，点击旁边的 **更新** 即可自动下载最新版、保留数据并重启。
+打开 VAmz 后，侧边栏左下角会显示当前版本。检测到新版本时，版本号旁会出现红点，点击旁边的 **更新** 即可自动下载最新版、保留数据并重启。
 
 如果网页打不开，也可以直接双击：
 
 ```text
-更新 IvyeaOps Windows x64.bat
+更新 VAmz Windows x64.bat
 ```
 
-它会自动停止后台服务、下载最新版 `IvyeaOps-Windows-x64.zip`、覆盖程序文件、保留
+它会先下载并检查 `VAmz-Windows-x64.zip`，再停止当前安装目录的服务、覆盖程序文件、保留
 `data\` / `logs\` / `server\.env`，最后重新启动。用户不需要手动备份或搬目录。
 
 **Windows 源码 / 普通包（git clone 安装）** —— 在仓库目录里：
 ```powershell
 git pull
 ```
-然后重新双击「安装 IvyeaOps.bat」（可选安装项一路回车/选 N 即可；`.env` 已存在会自动跳过、不覆盖），完成后重新双击「启动 IvyeaOps.bat」。
+然后重新双击「安装 VAmz.bat」（可选安装项一路回车/选 N 即可；`.env` 已存在会自动跳过、不覆盖），完成后重新双击「启动 VAmz.bat」。
 
 ---
 
+## VAmz 升级注意事项
+
+沿用原有 `IVYEA_OPS_*` 环境变量和 `ivyea-ops` 服务名。请保留原有 `server/.env` 与数据目录。旧版备份和 VAmz 备份会一起出现在备份列表中，共用保留份数。
+
+若群机器人按正文关键词过滤通知，请把 `VAmz` 加入关键词列表，并用系统配置的测试按钮验证。自建接收端的结构化来源字段保持兼容。
+
 ## 配置模型（两层）
 
-IvyeaOps 采用两层配置：
+VAmz 采用两层配置：
 
 **第一层 · 启动配置（`server/.env`）**：仅启动时读取一次。
 必填：`IVYEA_OPS_SECRET`、`IVYEA_OPS_PASSWORD_HASH`、`IVYEA_OPS_ALLOWED_ORIGINS`。
@@ -71,17 +77,17 @@ IvyeaOps 采用两层配置：
 
 ## AI 智能体
 
-IvyeaOps 默认内置 IvyeaAgent：右下角常驻图标提供会话、知识库上传、搜索和本地检索。外部 CLI 是**可选增强项**，没装也不影响，AI 功能走内置的 IvyeaAgent。首启向导和「系统配置 → 运维 → 系统状态」都提供安装 / 修复入口：
+VAmz 默认内置 IvyeaAgent：右下角常驻图标提供会话、知识库上传、搜索和本地检索。外部 CLI 是**可选增强项**，没装也不影响，AI 功能走内置的 IvyeaAgent。首启向导和「系统配置 → 运维 → 系统状态」都提供安装 / 修复入口：
 
 | 智能体 / 组件 | 说明 |
 |---|---|
-| **IvyeaAgent** | 默认内置主链，提供 Agent、知识库、上传文档、本地检索和 IvyeaOps 桥接 API |
+| **IvyeaAgent** | 默认内置主链，提供 Agent、知识库、上传文档、本地检索和 VAmz 桥接 API |
 | **Hermes Agent** | 旧兼容 / 可选增强，支持 MCP / 工具调用 / Skill |
 | **Ollama** | 可选本地模型运行环境；用于本地模型工作流 |
 | **Claude Code** | 「外部智能体」原生移植 claudecodeui，走 stream-json 结构化输出，支持会话 resume、工具调用可视化 |
 | **Codex** *(可选)* | OpenAI Codex CLI；如不使用可忽略 |
 
-安装后 IvyeaOps 会从 `$PATH` 自动探测，多数情况下无需手动配置路径。
+安装后 VAmz 会从 `$PATH` 自动探测，多数情况下无需手动配置路径。
 
 ---
 
@@ -120,7 +126,7 @@ bash scripts/render-deploy.sh
 ## 项目结构
 
 ```
-IvyeaOps/
+VAmz/
 ├── server/                FastAPI 后端（Python）
 │   ├── app/
 │   │   ├── core/          配置、设置、安全、集成

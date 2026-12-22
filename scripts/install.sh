@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# IvyeaOps one-shot install script for Linux
+# VAmz one-shot install script for Linux
 #
 # What it does:
 #   1. Checks Python 3.9+ and Node 18+ are available
@@ -21,9 +21,9 @@ REPO_ROOT="$(pwd)"
 
 # ── Colour helpers ────────────────────────────────────────────────────────────
 GREEN="\033[32m"; YELLOW="\033[33m"; RED="\033[31m"; RESET="\033[0m"
-info()  { echo -e "${GREEN}[IvyeaOps]${RESET} $*"; }
-warn()  { echo -e "${YELLOW}[IvyeaOps]${RESET} $*"; }
-die()   { echo -e "${RED}[IvyeaOps] ERROR${RESET} $*" >&2; exit 1; }
+info()  { echo -e "${GREEN}[VAmz]${RESET} $*"; }
+warn()  { echo -e "${YELLOW}[VAmz]${RESET} $*"; }
+die()   { echo -e "${RED}[VAmz] ERROR${RESET} $*" >&2; exit 1; }
 
 # ── 1. Prerequisite checks ────────────────────────────────────────────────────
 info "Checking prerequisites..."
@@ -265,13 +265,13 @@ if [ ! -x "$IVYEA_AGENT_BIN" ]; then
 fi
 if [ -x "$IVYEA_AGENT_BIN" ]; then
   mkdir -p "$HOME/.ivyea/knowledge" "$HOME/.ivyea/models"
-  "$IVYEA_AGENT_BIN" self doctor || warn "IvyeaAgent doctor 有警告，可在 IvyeaOps 右下角 Agent 状态里查看。"
+  "$IVYEA_AGENT_BIN" self doctor || warn "IvyeaAgent doctor 有警告，可在 VAmz 右下角 Agent 状态里查看。"
   "$IVYEA_AGENT_BIN" retrieval sync --json >/dev/null 2>&1 || true
   "$IVYEA_AGENT_BIN" self service-start --host 127.0.0.1 --port 8765 || \
-    warn "IvyeaAgent 服务暂未启动；打开 IvyeaOps 后会自动重试拉起。"
+    warn "IvyeaAgent 服务暂未启动；打开 VAmz 后会自动重试拉起。"
   info "  IvyeaAgent 已就绪：$IVYEA_AGENT_BIN"
 else
-  warn "未检测到 ivyea 命令；IvyeaOps 仍可启动，但右下角 IvyeaAgent 会显示未连接。"
+  warn "未检测到 ivyea 命令；VAmz 仍可启动，但右下角 IvyeaAgent 会显示未连接。"
 fi
 
 # ── 5.5 legacy optional components ────────────────────────────────────────────
@@ -282,13 +282,13 @@ if [ "${IVYEA_OPS_INSTALL_LEGACY_AI:-0}" = "1" ]; then
   curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash || \
     warn "Hermes 安装失败，可稍后手动重试：curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash"
 
-  info "  旧链路安装路径会被 IvyeaOps 自动发现；如未识别，可在「系统配置 → 智能体」里填路径。"
+  info "  旧链路安装路径会被 VAmz 自动发现；如未识别，可在「系统配置 → 智能体」里填路径。"
 fi
 
 # ── 6. Done ───────────────────────────────────────────────────────────────────
 echo ""
 echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-echo -e "${GREEN}  IvyeaOps install complete!${RESET}"
+echo -e "${GREEN}  VAmz install complete!${RESET}"
 echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
 echo ""
 echo "  Start the server:"

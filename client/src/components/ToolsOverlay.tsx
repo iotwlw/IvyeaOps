@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { lockBodyScroll } from "../lib/scrollLock";
 import Icon from "./Icon";
 import Pop from "./Pop";
-import { boardPath, toolSections, type BoardEntry, type NavSection } from "../lib/navRegistry";
+import { boardPath, menuVisible, toolSections, type Visibility, type BoardEntry, type NavSection } from "../lib/navRegistry";
 import { getPinnedBoards, getRecentBoards, toggleBoardPin } from "../lib/boardPrefs";
 import { listKeywords, listWatch } from "../api/home";
 import { consoleSessions } from "../api/consoleSessions";
@@ -34,11 +34,16 @@ export type ToolsOverlayProps = {
   onClose: () => void;
   /** 给了就贴着它开（收起的侧栏）；没给就是居中的命令面板。 */
   anchor?: RefObject<HTMLElement | null> | null;
-  visibility: { isAdmin: boolean; permissions: string[] };
+  visibility: Visibility;
 };
 
 export default function ToolsOverlay({ open, onClose, anchor, visibility }: ToolsOverlayProps) {
   const navigate = useNavigate();
+  const dashboard = menuVisible(visibility, "dashboard");
+  const listing = menuVisible(visibility, "listing");
+  const workspace = menuVisible(visibility, "workspace");
+  const skills = menuVisible(visibility, "capabilities");
+  const allowPins = menuVisible(visibility, "pinned-tools");
   const [q, setQ] = useState("");
   const [cursor, setCursor] = useState(0);
   // pin 状态存在 localStorage 里，改完要重渲染 —— 用一个计数器当触发器，
@@ -63,7 +68,11 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
     setPinTick((n) => n + 1);
     setRemote([]);
     let alive = true;
-    void Promise.allSettled([listWatch(), listKeywords(), listProjects()]).then(([w, k, l]) => {
+    void Promise.allSettled([
+      dashboard ? listWatch() : [],
+      dashboard ? listKeywords() : [],
+      listing ? listProjects() : [],
+    ]).then(([w, k, l]) => {
       if (!alive) return;
       const hits: Hit[] = [];
       const seen = new Set<string>();
@@ -88,7 +97,7 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
     const t = window.setTimeout(() => inputRef.current?.focus(), 20);
     const release = anchor ? () => undefined : lockBodyScroll();
     return () => { alive = false; window.clearTimeout(t); release(); };
-  }, [open, anchor]);
+  }, [open, anchor, dashboard, listing]);
 
   // 会话 / 技能：输入停 250ms 再搜。少于 2 个字不搜 —— 一个字能命中几百条，没意义。
   useEffect(() => {
@@ -97,14 +106,17 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
     const my = ++remoteSeq.current;
     if (kw.length < 2) { setRemote([]); return; }
     const t = window.setTimeout(() => {
-      void Promise.allSettled([consoleSessions("", 6, "", kw), listTools(undefined, kw)]).then(([ss, tl]) => {
+      void Promise.allSettled([
+        workspace ? consoleSessions("", 6, "", kw) : null,
+        skills ? listTools(undefined, kw) : null,
+      ]).then(([ss, tl]) => {
         if (my !== remoteSeq.current) return;
         const hits: Hit[] = [];
-        if (ss.status === "fulfilled") for (const x of (ss.value.sessions || []).slice(0, 6)) {
+        if (ss.status === "fulfilled") for (const x of (ss.value?.sessions || []).slice(0, 6)) {
           hits.push({ key: `s:${x.id}`, group: "会话", icon: "console", label: x.title || x.preview || "未命名会话",
             sub: x.workspace || undefined, to: `/console?session=${encodeURIComponent(x.id)}` });
         }
-        if (tl.status === "fulfilled") for (const x of (tl.value.tools || []).slice(0, 6)) {
+        if (tl.status === "fulfilled") for (const x of (tl.value?.tools || []).slice(0, 6)) {
           hits.push({ key: `t:${x.name}`, group: "技能", icon: "capability", label: x.name.split("/").pop() || x.name,
             sub: x.description_zh || x.description || undefined,
             to: `/capabilities?tab=skills&seg=run&tool=${encodeURIComponent(x.name)}` });
@@ -113,7 +125,7 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
       });
     }, 250);
     return () => window.clearTimeout(t);
-  }, [q, open]);
+  }, [q, open, workspace, skills]);
 
   /** 搜索时板块之外的命中，按组排好。ASIN 形状的输入先给一条「打开 ASIN 详情」。 */
   const hits: Hit[] = useMemo(() => {
@@ -121,14 +133,14 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
     if (!kw) return [];
     const out: Hit[] = [];
     const up = q.trim().toUpperCase();
-    if (ASIN_RE.test(up) && !local.some((h) => h.key.startsWith(`asin:${up}:`))) {
+    if (dashboard && ASIN_RE.test(up) && !local.some((h) => h.key.startsWith(`asin:${up}:`))) {
       out.push({ key: `asin-open:${up}`, group: "ASIN", icon: "market", label: `打开 ${up}`, sub: "ASIN 详情", to: `/asin/${up}` });
     }
     const match = (h: Hit) => `${h.label} ${h.sub || ""}`.toLowerCase().includes(kw);
     out.push(...local.filter(match).slice(0, 12));
     out.push(...remote);
     return out;
-  }, [q, local, remote]);
+  }, [q, local, remote, dashboard]);
 
   const recent = useMemo(() => {
     if (!open) return [];
@@ -143,10 +155,10 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
   // localStorage 读 + JSON.parse。
   const pinnedSet = useMemo(() => new Set(getPinnedBoards()), [pinTick]);
   const pinned = useMemo(
-    () => getPinnedBoards()
+    () => (allowPins ? getPinnedBoards() : [])
       .map((to) => allBoards.find((b) => b.to === to))
       .filter((b): b is BoardEntry => !!b),
-    [allBoards, pinTick],
+    [allBoards, pinTick, allowPins],
   );
 
   /** 当前该显示哪些板块。没搜的时候：最近用过的（命令面板里才有）+ 按组的全部。 */
@@ -207,7 +219,7 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
       <div className="pop-search">
         <Icon name="search" size={15} />
         <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false}
-               placeholder={anchor ? "搜板块、ASIN、会话" : "搜板块、ASIN、关键词、会话、技能"} aria-label="全局搜索" />
+               placeholder={["搜板块", dashboard && "ASIN、关键词", listing && "Listing", workspace && "会话", skills && "技能"].filter(Boolean).join("、")} aria-label="全局搜索" />
         {!anchor && <kbd>Esc</kbd>}
       </div>
       <div className="dir-list" ref={listRef}>
@@ -226,11 +238,11 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
                       <span className="pop-ic"><Icon name={b.icon} size={17} /></span>
                       <span className="pop-tx"><b>{b.label}</b>{b.desc && <small>{b.desc}</small>}</span>
                     </button>
-                    <button type="button" className={"dir-pin" + (on ? " on" : "")} tabIndex={-1} aria-pressed={on}
+                    {allowPins && <button type="button" className={"dir-pin" + (on ? " on" : "")} tabIndex={-1} aria-pressed={on}
                             aria-label={on ? "取消钉住" : "钉到侧栏"} title={on ? "取消钉住" : "钉到侧栏"}
                             onClick={() => { toggleBoardPin(b.to); setPinTick((n) => n + 1); }}>
                       <Icon name="pin" size={14} />
-                    </button>
+                    </button>}
                   </div>
                 );
               })}

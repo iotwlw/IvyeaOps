@@ -1,4 +1,4 @@
-"""IvyeaAgent integration endpoints for IvyeaOps."""
+"""IvyeaAgent integration endpoints for VAmz."""
 from __future__ import annotations
 
 import asyncio
@@ -130,7 +130,7 @@ def status() -> dict[str, Any]:
 @router.get("/version")
 def agent_version() -> dict[str, Any]:
     """IvyeaAgent 版本卡片：当前版本 + GitHub 最新版 + 是否有更新（供系统配置显示/更新按钮）。
-    frozen=True 时 IvyeaAgent 是打包进 IvyeaOpsServer.exe 的、随 IvyeaOps 一起更新（无法独立升级）。
+    frozen=True 时 IvyeaAgent 是打包进 VAmzServer.exe 的、随 VAmz 一起更新（无法独立升级）。
     latest_known=False 表示这次没能连上 GitHub 查到最新版（别当成"已是最新"，要提示无法检查）。"""
     return _svc.agent_version()
 

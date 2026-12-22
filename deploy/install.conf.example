@@ -1,4 +1,4 @@
-# IvyeaOps deployment configuration.
+# VAmz deployment configuration.
 #
 # Copy this file to deploy/install.conf and fill in your values, then run:
 #   bash scripts/render-deploy.sh
@@ -11,7 +11,7 @@
 SERVER_NAME=ops.example.com
 
 # Where the repo lives on disk.
-INSTALL_DIR=/opt/ivyeaops
+INSTALL_DIR=/opt/vamz
 
 # OS user that runs the FastAPI process.
 IVYEA_OPS_USER=root
@@ -26,7 +26,7 @@ PYTHON_BIN=${INSTALL_DIR}/server/.venv/bin/python
 # (Or use /usr/bin/python3 if you installed the deps system-wide.)
 
 # CPU-alert cron log location. The directory must be writable by IVYEA_OPS_USER.
-CPU_ALERT_LOG=/var/log/IvyeaOps/cpu-alert.log
+CPU_ALERT_LOG=/var/log/VAmz/cpu-alert.log
 
 # --- Optional sub-services ---
 # Leave port empty to comment-out the corresponding nginx location block.

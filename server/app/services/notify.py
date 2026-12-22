@@ -62,14 +62,14 @@ def _channel(url: str) -> str:
 def build_payload(url: str, title: str, body: str, level: str = "info") -> Dict[str, Any]:
     """按渠道拼报文。**这个函数不发请求**，方便单独测。"""
     mark = _LEVEL_MARK.get(level, "")
-    text = f"{mark} IvyeaOps · {title}\n{body}".strip()
+    text = f"{mark} VAmz · {title}\n{body}".strip()
     ch = _channel(url)
     if ch == "feishu":
         return {"msg_type": "text", "content": {"text": text}}
     if ch in ("dingtalk", "wecom"):
         # 两家的文本报文形状恰好一样。钉钉的机器人若设了"自定义关键词"安全设置，
-        # 关键词必须出现在正文里 —— 上面固定带的 "IvyeaOps" 就是给这个用的，
-        # 让用户把关键词填成 IvyeaOps 即可，不必再开一个配置项。
+        # 关键词必须出现在正文里 —— 上面固定带的 "VAmz" 就是给这个用的，
+        # 让用户把关键词填成 VAmz 即可，不必再开一个配置项。
         return {"msgtype": "text", "text": {"content": text}}
     if ch == "slack":
         return {"text": text}

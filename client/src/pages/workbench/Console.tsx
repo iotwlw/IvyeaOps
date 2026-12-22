@@ -78,9 +78,9 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
   const confirm = useConfirm();
   const navigate = useNavigate();
   const location = useLocation();
-  const { role, permissions } = useAuth();
+  const { role, menuKeys } = useAuth();
   const isAdmin = role === "admin";
-  const visibility = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
+  const visibility = useMemo(() => ({ isAdmin, menuKeys }), [isAdmin, menuKeys]);
   const scenes = useMemo(() => sceneChips(visibility), [visibility]);
 
   const session = useSessionState();

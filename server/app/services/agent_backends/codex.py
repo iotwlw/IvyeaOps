@@ -291,7 +291,7 @@ class CodexBackend:
         cfg = _config_file()
         cfg.parent.mkdir(parents=True, exist_ok=True)
         existing = cfg.read_text(encoding="utf-8") if cfg.is_file() else ""
-        block = (f'\n# IvyeaOps 共享层（知识库 / 记忆 / 技能 / 数据源）。在 IvyeaOps 系统配置 → 智能体 里断开\n'
+        block = (f'\n# VAmz 共享层（知识库 / 记忆 / 技能 / 数据源）。在 VAmz 系统配置 → 智能体 里断开\n'
                  f'[mcp_servers.{server.name}]\nurl = "{server.url}"\n'
                  f'http_headers = {{ Authorization = "Bearer {server.token}" }}\n')
         cfg.write_text(existing.rstrip("\n") + "\n" + block, encoding="utf-8")

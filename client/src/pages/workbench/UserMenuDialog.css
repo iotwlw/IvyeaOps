@@ -1,0 +1,44 @@
+.usx-menu-summary { color: var(--x-ink); margin-bottom: 3px; white-space: nowrap; }
+.usx-row-actions { display: flex; flex-wrap: wrap; gap: 4px; min-width: 140px; }
+.hs-in-dialog .usx-card .dsx-table :is(th, td) { padding-inline: 8px; }
+
+.usx-menus {
+  width: min(716px, 94vw);
+  max-height: min(86vh, 800px);
+  overflow: hidden;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--x-line-2);
+  border-radius: var(--x-r-card);
+  background: var(--x-card);
+  color: var(--x-ink);
+  box-shadow: var(--x-shadow-pop);
+  font-size: var(--fs-13);
+}
+.usx-menus[open] { display: flex; flex-direction: column; }
+.usx-menus::backdrop { background: color-mix(in srgb, var(--x-ink) 25%, transparent); }
+.usx-menus-head, .usx-menus-foot { flex: none; padding: 16px 22px; }
+.usx-menus-head { border-bottom: 1px solid var(--x-line); }
+.usx-menus-head h2 { margin: 0; font-size: var(--fs-16); font-weight: 650; white-space: nowrap; }
+.usx-menus-head p { margin: 6px 0 14px; color: var(--x-ink-2); }
+.usx-menus-row { display: flex; gap: 8px; align-items: center; }
+.usx-menus-row > span { margin-right: auto; }
+.usx-menus-email { color: var(--x-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.usx-menus-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 22px; }
+.usx-menus fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.usx-menus fieldset + fieldset { margin-top: 18px; }
+.usx-menus label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.usx-menus input[type="checkbox"] { margin: 0; width: 15px; height: 15px; accent-color: var(--x-brand); cursor: inherit; }
+.usx-menus legend { padding: 0 10px; margin-bottom: 7px; font-weight: 600; }
+.usx-menus legend span { font-size: var(--fs-12); font-weight: 400; color: var(--x-ink-3); }
+.usx-menus-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 6px; }
+.usx-menus-grid label {
+  padding: 7px 9px;
+  border-radius: var(--x-r-ctl);
+  border: 1px solid var(--x-line);
+  color: var(--x-ink-2);
+}
+.usx-menus-grid label:has(:checked) { background: var(--x-brand-soft); color: var(--x-ink); border-color: var(--x-brand-line); }
+.usx-menus-grid label:hover { border-color: var(--x-brand); }
+.usx-menus-foot { border-top: 1px solid var(--x-line); color: var(--x-ink-3); }
+.usx-menus-foot .dsx-notice { margin-bottom: 12px; }

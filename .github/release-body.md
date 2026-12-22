@@ -5,16 +5,16 @@ Windows 安装脚本会优先从预置 wheelhouse 离线安装后端依赖；如
 会自动回退在线 pip 安装。安装脚本检测到已自带前端，会**跳过 Node 安装与前端构建**（含小内存机的 swap 步骤）。
 
 ### Windows 用户（无需安装 Node）
-下载下方 `IvyeaOps.zip` → 解压 → 双击「安装 IvyeaOps.bat」。
+下载下方 `VAmz.zip` → 解压 → 双击「安装 VAmz.bat」。
 
 ### Linux / macOS（尤其小内存服务器，免构建免 swap）
 ```bash
-curl -L https://github.com/Hector-xue/IvyeaOps/releases/latest/download/IvyeaOps.zip -o IvyeaOps.zip
-unzip IvyeaOps.zip && cd IvyeaOps && bash scripts/install.sh
+curl -fL https://github.com/iotwlw/IvyeaOps/releases/latest/download/VAmz.zip -o VAmz.zip
+unzip VAmz.zip && cd VAmz && bash scripts/install.sh
 ```
 
 ### Windows x64 免 Python 版
-如果不想安装 Python，可下载 `IvyeaOps-Windows-x64.zip` → 解压 → 双击 `IvyeaOpsServer.exe`。启动后会出现控制窗口，关闭窗口即停止服务；更新可在侧边栏点击「更新」或双击「更新 IvyeaOps Windows x64.bat」。
+如果不想安装 Python，可下载 `VAmz-Windows-x64.zip` → 解压 → 双击 `VAmzServer.exe`。启动后会出现控制窗口，关闭窗口即停止服务；更新可在侧边栏点击「更新」或双击「更新 VAmz Windows x64.bat」。
 
 ### 开发者
 也可 `git clone` 源码自行构建（需 Node 18+ 与 ≥2G 内存）。

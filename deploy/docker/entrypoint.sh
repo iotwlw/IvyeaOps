@@ -2,7 +2,7 @@
 set -e
 
 echo "====================================="
-echo "  IvyeaOps - starting"
+echo "  VAmz - starting"
 echo "====================================="
 
 mkdir -p /app/data

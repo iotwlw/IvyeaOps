@@ -50,7 +50,7 @@ AUDIT_SKILL = "amazon/amazon-asin-cosmo-rufus-audit"
 AUDIT_BUILTIN_SKILL = "amazon.asin_cosmo_rufus_audit"
 #: 审计的系统要求（不写任何一家的工具名：怎么找数据源工具是各家适配器 / 共享层说明的事）
 AUDIT_SYSTEM = (
-    "你正在作为 IvyeaOps 的 ASIN 深度审计智能体。按 ASIN 用已接好的数据源工具抓真实证据；"
+    "你正在作为 VAmz 的 ASIN 深度审计智能体。按 ASIN 用已接好的数据源工具抓真实证据；"
     "没有真实工具数据时必须标注推断建议，不要把猜测写成页面事实，也不要去扫本地文件系统找数据。"
     "取证与分析完成后，把【完整 11 板块 Markdown 报告 + 结尾 JSON 代码块】作为你的最终输出一次性完整呈现，"
     "这必须是你最后一条消息的正文；不要在报告之后再追加“已交付/交付概要”之类的收尾轮次，也不要说“报告已在上方”。"

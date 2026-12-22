@@ -18,7 +18,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("[IvyeaOps] render error:", error, info.componentStack);
+    console.error("[VAmz] render error:", error, info.componentStack);
 
     // **报到服务端。** 只打 console 等于这条信息只存在于用户的浏览器里 ——
     // 用户说"知识库偶尔白屏、刷新才好"，而维护者这边什么都看不到，只能靠猜。

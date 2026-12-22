@@ -1,4 +1,4 @@
-"""IvyeaOps FastAPI backend entry point."""
+"""VAmz FastAPI backend entry point."""
 from __future__ import annotations
 
 import asyncio
@@ -85,7 +85,7 @@ async def lifespan(app: FastAPI):
     from app.core import settings_migrate
     settings_migrate.run()
 
-    # Rebuild runner-side config from the authoritative IvyeaOps settings on
+    # Rebuild runner-side config from the authoritative VAmz settings on
     # every boot. This is required on a fresh Windows installation where the
     # key may already exist in hub settings but ~/.hermes/config.yaml has not
     # yet been created for that OS user.
@@ -181,7 +181,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("ad-audit stale sweep skipped: %s", e)
 
-    # Best-effort: when IvyeaOps boots on a new version, refresh the bundled
+    # Best-effort: when VAmz boots on a new version, refresh the bundled
     # IvyeaAgent once in the background so the two stay in sync (skipped for
     # editable/source installs and when auto-start is off).
     try:
@@ -331,7 +331,7 @@ async def lifespan(app: FastAPI):
 
     _market_task = None if skip_bg else asyncio.create_task(_market_daily_loop(), name="market-recorder")
 
-    # Token-usage archiver: snapshot each tool's token data into IvyeaOps's own
+    # Token-usage archiver: snapshot each tool's token data into VAmz's own
     # DB once a day so history survives even after a tool is uninstalled.
     # Runs once shortly after boot, then every 24h. Best-effort.
     try:
@@ -445,7 +445,7 @@ async def lifespan(app: FastAPI):
         _lingxing_auto_task = None
         logger.warning("lingxing auto scheduler skipped: %s", e)
 
-    # IvyeaAgent daemon 是 IvyeaOps 的子进程，没有独立的 systemd 单元 —— 也就是说
+    # IvyeaAgent daemon 是 VAmz 的子进程，没有独立的 systemd 单元 —— 也就是说
     # **每次 `systemctl restart ivyea-ops` 都会把它一起带走**，之后只有当某个请求
     # 恰好调到 ensure_available() 才会被重新拉起。结果就是重启后一段时间里
     # 会话列表是空的、删除会话失败、定时任务到点跑不起来。
@@ -503,7 +503,7 @@ from app.services.shared_layer import port as _shared_layer_port  # noqa: E402
 _shared_layer_port.install()
 
 app = FastAPI(
-    title="IvyeaOps",
+    title="VAmz",
     description="Personal Amazon operations hub",
     version="0.1.0",
     lifespan=lifespan,
@@ -566,7 +566,7 @@ async def _origin_guard(request: Request, call_next):
 
         # Native app requests (no browser CSRF risk) — skip origin check.
         ua = request.headers.get("user-agent", "")
-        if "IvyeaOpsAndroid" in ua:
+        if "VAmzAndroid" in ua or "IvyeaOpsAndroid" in ua:
             return await call_next(request)
 
         origin = request.headers.get("origin")
@@ -653,7 +653,7 @@ def _error_body(request: Request, status_code: int, message: str) -> dict:
     # "请重新登录"，它既没有登录这个动作可做，也会把这句话原样转述给用户。
     path = request.url.path
     if status_code in (401, 403) and (path == "/api/mcp" or path.startswith("/api/mcp/")):
-        hint = "MCP 令牌无效、已过期、已撤销，或缺少该工具需要的权限。请在 IvyeaOps「系统配置 → 对外 MCP」重新生成。"
+        hint = "MCP 令牌无效、已过期、已撤销，或缺少该工具需要的权限。请在 VAmz「系统配置 → 对外 MCP」重新生成。"
     info = {
         "code": code,
         "message": message,

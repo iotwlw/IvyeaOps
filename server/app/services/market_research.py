@@ -218,7 +218,7 @@ async def _research_inner(mode: str, query: str, marketplace: str, data_source_i
         mode_word = "ASIN" if mode == "asin" else "关键词"
         yield ({"type": "warn", "detail": f"{names} 没有{mode_word}的统一指标接口（或没配好），这次不参与交叉验证"})
     # Always collect market data through the server-side MCP client. It reads the
-    # single IvyeaOps system setting and works for every signed-in user. Depending
+    # single VAmz system setting and works for every signed-in user. Depending
     # on a per-OS/per-user Hermes config caused first-run Windows sessions to call
     # Sorftime without a key even though the key was present in System Settings.
     hermes_first = False

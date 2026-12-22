@@ -42,7 +42,9 @@ import { getSetupStatus, type SetupChecks } from "./api/setup";
 // ---------------------------------------------------------------------------
 
 export type Role = "admin" | "user";
-const AuthCtx = createContext<{ role: Role; username: string; permissions: string[] }>({ role: "user", username: "", permissions: [] });
+type AuthStateUser = { role: Role; username: string; permissions: string[]; menuKeys: string[] };
+const anonymous: AuthStateUser = { role: "user", username: "", permissions: [], menuKeys: [] };
+const AuthCtx = createContext<AuthStateUser>(anonymous);
 export const useAuth = () => useContext(AuthCtx);
 
 // ---------------------------------------------------------------------------
@@ -69,7 +71,7 @@ function isAuthRejection(err: unknown): boolean {
 function RequireAuth({ children }: { children: JSX.Element }) {
   const [state, setState] = useState<AuthState>("loading");
   const [setupChecks, setSetupChecks] = useState<SetupChecks | null>(null);
-  const [auth, setAuth] = useState<{ role: Role; username: string; permissions: string[] }>({ role: "user", username: "", permissions: [] });
+  const [auth, setAuth] = useState(anonymous);
 
   const [attempt, setAttempt] = useState(0);
 
@@ -88,7 +90,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
     meWithRetry()
       .then(async (u) => {
         if (cancelled) return;
-        setAuth({ role: u.role, username: u.username, permissions: u.permissions || [] });
+        setAuth({ role: u.role, username: u.username, permissions: u.permissions || [], menuKeys: u.menu_keys ?? [] });
         // First-run wizard is admin-only; registered users skip it.
         if (u.role !== "admin") {
           setState("ok");
@@ -208,6 +210,18 @@ function SkillToolsRedirect() {
   return <Navigate to={`/capabilities?${to}`} replace />;
 }
 
+function Landing() {
+  const { role, menuKeys } = useAuth();
+  const to = landingPath({ isAdmin: role === "admin", menuKeys });
+  if (to) return <Navigate to={to} replace />;
+  return (
+    <div className="nfx dsx-enter">
+      <div className="nfx-title">暂无可见板块</div>
+      <div className="nfx-desc">请联系管理员配置菜单，保存后刷新页面即可查看。</div>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -223,10 +237,7 @@ export default function App() {
               </RequireAuth>
             }
           >
-            {/* "/" 只做落地分流：新外壳去任务台，经典外壳照旧进运营驾驶舱。
-                驾驶舱本身搬到 /dashboard，两套外壳都能稳定链过去，老书签落到
-                "/" 也还是会被送到该去的地方。 */}
-            <Route index element={<Navigate to={landingPath()} replace />} />
+            <Route index element={<Landing />} />
             <Route path="console" element={<Console />} />
             <Route path="capabilities" element={<Capabilities />} />
             <Route path="approvals" element={<Approvals />} />

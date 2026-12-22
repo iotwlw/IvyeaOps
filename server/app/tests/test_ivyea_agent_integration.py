@@ -1,4 +1,4 @@
-"""IvyeaAgent bridge routes inside IvyeaOps."""
+"""IvyeaAgent bridge routes inside VAmz."""
 from __future__ import annotations
 
 import importlib

@@ -1,4 +1,4 @@
-# IvyeaOps hidden Windows launcher.
+﻿# VAmz hidden Windows launcher.
 # Starts the FastAPI backend in the background, writes logs/PID, then opens the browser.
 
 Set-StrictMode -Version Latest
@@ -9,13 +9,13 @@ $ServerDir = Join-Path $RepoRoot "server"
 $DataDir = Join-Path $RepoRoot "data"
 $LogsDir = Join-Path $RepoRoot "logs"
 $PidFile = Join-Path $DataDir "ivyeaops.pid"
-$OutLog = Join-Path $LogsDir "ivyeaops.out.log"
-$ErrLog = Join-Path $LogsDir "ivyeaops.err.log"
-$ServerExe = Join-Path $RepoRoot "IvyeaOpsServer.exe"
+$OutLog = Join-Path $LogsDir "vamz.out.log"
+$ErrLog = Join-Path $LogsDir "vamz.err.log"
+$ServerExe = Join-Path $RepoRoot "VAmzServer.exe"
 $VenvPy = Join-Path $ServerDir ".venv\Scripts\python.exe"
 $Url = "http://127.0.0.1:8001"
 
-function Test-IvyeaOpsRunning {
+function Test-VAmzRunning {
     try {
         $r = Invoke-WebRequest "$Url/api/health" -TimeoutSec 2 -UseBasicParsing
         return ($r.StatusCode -eq 200)
@@ -24,15 +24,15 @@ function Test-IvyeaOpsRunning {
     }
 }
 
-function Open-IvyeaOps {
+function Open-VAmz {
     Start-Process $Url | Out-Null
 }
 
 if (-not (Test-Path $ServerExe) -and -not (Test-Path $VenvPy)) {
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.MessageBox]::Show(
-        "IvyeaOps 尚未安装完成。请先双击『安装 IvyeaOps.bat』，或下载 Windows x64 免 Python 版。",
-        "IvyeaOps",
+        "VAmz 尚未安装完成。请先双击『安装 VAmz.bat』，或下载 Windows x64 免 Python 版。",
+        "VAmz",
         [System.Windows.Forms.MessageBoxButtons]::OK,
         [System.Windows.Forms.MessageBoxIcon]::Error
     ) | Out-Null
@@ -41,8 +41,8 @@ if (-not (Test-Path $ServerExe) -and -not (Test-Path $VenvPy)) {
 
 New-Item -ItemType Directory -Force -Path $DataDir, $LogsDir | Out-Null
 
-if (Test-IvyeaOpsRunning) {
-    Open-IvyeaOps
+if (Test-VAmzRunning) {
+    Open-VAmz
     exit 0
 }
 
@@ -99,8 +99,8 @@ Set-Content -Path $PidFile -Value $proc.Id -Encoding ascii
 # Wait briefly for startup; open the browser as soon as health is ready.
 for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Milliseconds 500
-    if (Test-IvyeaOpsRunning) {
-        Open-IvyeaOps
+    if (Test-VAmzRunning) {
+        Open-VAmz
         exit 0
     }
     if ($proc.HasExited) { break }
@@ -109,14 +109,14 @@ for ($i = 0; $i -lt 20; $i++) {
 # If health did not answer yet but the process is still alive, open the page anyway;
 # the browser will load once uvicorn finishes booting.
 if (-not $proc.HasExited) {
-    Open-IvyeaOps
+    Open-VAmz
     exit 0
 }
 
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.MessageBox]::Show(
-    "IvyeaOps 启动失败，请查看 logs\ivyeaops.err.log。",
-    "IvyeaOps",
+    "VAmz 启动失败，请查看 logs\vamz.err.log。",
+    "VAmz",
     [System.Windows.Forms.MessageBoxButtons]::OK,
     [System.Windows.Forms.MessageBoxIcon]::Error
 ) | Out-Null

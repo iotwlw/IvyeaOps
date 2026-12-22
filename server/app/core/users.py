@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 import bcrypt
 
 from app.core.config import settings
+from app.core.menus import MENU_KEYS, decode_menu_keys
 
 _DB = settings.data_dir / "users.sqlite3"
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -35,7 +36,9 @@ def _connect() -> sqlite3.Connection:
 # Versioned migrations for this DB (see app/core/db_migrations). The baseline
 # schema below (+ the legacy position/permissions ALTERs) is "version 0";
 # append future breaking changes here.
-_MIGRATIONS: tuple = ()
+_MIGRATIONS = (
+    lambda conn: conn.execute("ALTER TABLE users ADD COLUMN menu_keys TEXT"),
+)
 
 
 def init_db() -> None:
@@ -60,6 +63,8 @@ def init_db() -> None:
             except sqlite3.OperationalError:
                 pass  # column already exists
         from app.core.db_migrations import apply_migrations
+        # _connect 默认自动提交。加列与写入版本号必须在同一事务中完成。
+        conn.execute("BEGIN IMMEDIATE")
         apply_migrations(conn, _MIGRATIONS)
 
 
@@ -80,6 +85,7 @@ def _row(r: sqlite3.Row) -> Dict[str, Any]:
     elif raw is None:
         d["permissions"] = []
     d.setdefault("position", "")
+    d["menu_keys"] = decode_menu_keys(d.get("menu_keys"))
     return d
 
 
@@ -160,6 +166,18 @@ def reset_password(uid: int, new_password: str) -> None:
 def delete_user(uid: int) -> None:
     with _connect() as conn:
         conn.execute("DELETE FROM users WHERE id=?", (uid,))
+
+
+def set_menu_keys(uid: int, menu_keys: List[str]) -> List[str]:
+    """只写菜单，保留之前的职位及接口授权。拒绝未知键，避免误清空配置。"""
+    if any(key not in MENU_KEYS for key in menu_keys):
+        raise ValueError("包含未知菜单，请刷新后重试")
+    keys = list(dict.fromkeys(menu_keys))
+    with _connect() as conn:
+        cur = conn.execute("UPDATE users SET menu_keys=? WHERE id=?", (json.dumps(keys), uid))
+        if cur.rowcount == 0:
+            raise ValueError("用户不存在")
+    return keys
 
 
 def set_permissions(uid: int, position: str, permissions: List[str]) -> Dict[str, Any]:

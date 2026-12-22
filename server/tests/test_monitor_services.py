@@ -1,7 +1,7 @@
 """服务监控：只展示机器上真实存在的 systemd 单元，名字要对得上真实单元名。
 
-回归背景：品牌改名把 ``ops-hub`` 批量替换成了 ``IvyeaOps``，systemd 里没有这个
-单元，于是监控页一直说 IvyeaOps 自己「inactive」，还挂着一个去启动不存在服务的按钮。
+回归背景：品牌改名把 ``ops-hub`` 批量替换成了 ``VAmz``，systemd 里没有这个
+单元，于是监控页一直说 VAmz 自己「inactive」，还挂着一个去启动不存在服务的按钮。
 """
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ def test_core_service_names_are_real_unit_names():
     # 这一条直接钉死改名事故：候选里必须是 systemd 的真实单元名。
     assert monitor._CORE_SERVICES[0] == "ivyea-ops"
     assert "IvyeaOps" not in monitor._candidate_services()
+    assert "VAmz" not in monitor._candidate_services()
     assert "ivyea-agent" in monitor._candidate_services()
 
 

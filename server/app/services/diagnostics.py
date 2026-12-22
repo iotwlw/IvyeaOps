@@ -2,7 +2,7 @@
 
 为什么需要它
 ------------
-IvyeaOps 是自托管的：用户把它装在自己的机器上。出问题时你既登不上他的服务器，
+VAmz 是自托管的：用户把它装在自己的机器上。出问题时你既登不上他的服务器，
 也不该往外发遥测（零遥测是这个产品的卖点）。在此之前，用户能提供的全部信息就是
 一句"打不开"——于是每个 issue 都要来回问上十轮。
 
@@ -120,7 +120,7 @@ def _local_checks(data_dir: Path) -> dict:
 
 
 _README = """\
-IvyeaOps 诊断包
+VAmz 诊断包
 ================
 
 这个 zip 是你在自己的机器上主动导出的，导出过程**没有向任何服务器发送数据**。
@@ -179,4 +179,4 @@ def build_bundle(log_lines: int = 2000, data_dir: Path | None = None) -> bytes:
 
 def bundle_filename() -> str:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    return f"ivyea-ops-diagnostic-{stamp}.zip"
+    return f"VAmz-diagnostic-{stamp}.zip"

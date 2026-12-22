@@ -34,7 +34,7 @@ from typing import Any, Dict, Optional
 
 logger = logging.getLogger("ivyea.services.autofix_service")
 
-# repo root: server/app/services/autofix_service.py -> parents[3] == IvyeaOps/
+# repo root: server/app/services/autofix_service.py -> parents[3] == VAmz/
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SERVICE_UNIT = "ivyea-ops.service"
 
@@ -118,7 +118,7 @@ def _build_prompt(err: Dict[str, Any]) -> str:
     status = err.get("status") or ""
     detail = err.get("detail") or ""
     feature = err.get("feature") or ""
-    return f"""你是 IvyeaOps 项目（FastAPI 后端 server/ + React 前端 client/）的维护工程师。
+    return f"""你是 VAmz 项目（FastAPI 后端 server/ + React 前端 client/）的维护工程师。
 当前工作目录就是该项目的一个隔离副本，可以直接读写文件。
 
 用户在使用功能时遇到报错，需要你定位根因并修复：
@@ -309,7 +309,7 @@ def restart(job_id: str) -> Dict[str, Any]:
         job.status = "applied"
         job.updated_at = time.time()
         return {"ok": True, "restarting": False,
-                "detail": "修复已应用。Windows 下请手动重启 IvyeaOps（关闭后重新打开）使其生效。"}
+                "detail": "修复已应用。Windows 下请手动重启 VAmz（关闭后重新打开）使其生效。"}
     job.status = "restarting"
     job.updated_at = time.time()
     subprocess.Popen(

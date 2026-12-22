@@ -8,6 +8,8 @@ import {
 } from "../../api/client";
 import { useAuth } from "../../App";
 import { errText } from "../../lib/errText";
+import { MENU_GROUPS } from "../../lib/navRegistry";
+import UserMenuDialog from "./UserMenuDialog";
 
 const STATUS_LABEL: Record<string, string> = {
   pending: "待审批", active: "已启用", suspended: "已停用",
@@ -15,6 +17,16 @@ const STATUS_LABEL: Record<string, string> = {
 const STATUS_COLOR: Record<string, string> = {
   pending: "var(--amber)", active: "var(--acc)", suspended: "var(--red)",
 };
+
+function menuSummary(user: ManagedUser) {
+  const keys = user.menu_keys ?? [];
+  const labels = MENU_GROUPS.flatMap((g) => g.items).filter((m) => keys.includes(m.key)).map((m) => m.label);
+  return (
+    <div className="usx-menu-summary" title={labels.join("、")}>
+      菜单 · {labels.length > 2 ? `已选 ${labels.length} 项` : labels.join("、") || "未选择"}
+    </div>
+  );
+}
 
 /**
  * 用户与授权。`embedded` = 嵌在系统配置对话框里（那边有自己的分区标题）。
@@ -26,6 +38,8 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [catalog, setCatalog] = useState<PermissionsCatalog | null>(null);
+  const [menuUser, setMenuUser] = useState<ManagedUser | null>(null);
+  const [menuMessage, setMenuMessage] = useState("");
 
   // Permission editor state
   const [editing, setEditing] = useState<ManagedUser | null>(null);
@@ -34,6 +48,7 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
+    setMenuMessage("");
     setLoading(true);
     try { setUsers(await adminListUsers()); setErr(""); }
     catch (e: any) { setErr(errText(e, "加载失败")); }
@@ -107,6 +122,7 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
       )}
 
       {err && <Notice tone="bad">{err}</Notice>}
+      {menuMessage && <div role="status"><Notice tone="good">{menuMessage}</Notice></div>}
       {loading ? (
         <div aria-busy="true" aria-live="polite" style={{ display: "grid", gap: 8, paddingTop: 6 }}>
           {Array.from({ length: 5 }).map((_, i) => (
@@ -122,7 +138,7 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
         <section className="dsx-card usx-card">
           <div className="dsx-table-wrap">
           <table className="dsx-table cat-table-cards">
-            <thead><tr><th>邮箱</th><th>角色</th><th>状态</th><th>职位 / 已授权板块</th><th>注册时间</th><th>操作</th></tr></thead>
+            <thead><tr><th>邮箱</th><th>角色</th><th>状态</th><th>菜单 / 板块授权</th><th>注册时间</th><th>操作</th></tr></thead>
             <tbody>
               {users.map(u => (
                 /* data-label：手机端这张表会被 CSS 折成一张张卡片，列头整行消失，
@@ -137,21 +153,25 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
                   </td>
                   <td data-label="角色">{u.role === "admin" ? <Pill tone="brand">管理员</Pill> : <Pill>成员</Pill>}</td>
                   <td data-label="状态"><Pill dot tone={u.status === "active" ? "good" : u.status === "pending" ? "warn" : u.status === "suspended" ? "bad" : "neutral"}>{STATUS_LABEL[u.status] || u.status}</Pill></td>
-                  <td data-label="职位 / 已授权板块" className="usx-perm">
+                  <td data-label="菜单 / 板块授权" className="usx-perm">
+                    {u.role === "user" && menuSummary(u)}
                     {u.position && <b>{u.position}</b>}
                     <span>
                       {(u.permissions && u.permissions.length)
-                        ? u.permissions.map(labelOf).join("、")
-                        : "（仅基础板块）"}
+                        ? "授权 · " + u.permissions.map(labelOf).join("、")
+                        : "授权 · 仅基础板块"}
                     </span>
                   </td>
                   <td data-label="注册时间" className="muted dsx-num">{fmt(u.created_at)}</td>
-                  <td data-label="操作" className="usx-act">
-                    {u.status !== "active" && <Button size="sm" kind="primary" onClick={() => setStatus(u, "active")}>{u.status === "pending" ? "通过" : "启用"}</Button>}
-                    <Button size="sm" onClick={() => openEdit(u)}>授权</Button>
-                    {u.status === "active" && <Button size="sm" kind="ghost" onClick={() => setStatus(u, "suspended")}>停用</Button>}
-                    <Button size="sm" kind="ghost" onClick={() => resetPw(u)}>重置密码</Button>
-                    <Button size="sm" kind="ghost" className="usx-del" onClick={() => del(u)}>删除</Button>
+                  <td data-label="操作">
+                    <div className="usx-row-actions">
+                      {u.role === "user" && <Button size="sm" onClick={() => { setMenuMessage(""); setMenuUser(u); }}>菜单配置</Button>}
+                      {u.status !== "active" && <Button size="sm" kind="primary" onClick={() => setStatus(u, "active")}>{u.status === "pending" ? "通过" : "启用"}</Button>}
+                      <Button size="sm" onClick={() => openEdit(u)}>授权</Button>
+                      {u.status === "active" && <Button size="sm" kind="ghost" onClick={() => setStatus(u, "suspended")}>停用</Button>}
+                      <Button size="sm" kind="ghost" onClick={() => resetPw(u)}>重置密码</Button>
+                      <Button size="sm" kind="ghost" className="usx-del" onClick={() => del(u)}>删除</Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -159,6 +179,19 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
           </table>
           </div>
         </section>
+      )}
+
+      {menuUser && (
+        <UserMenuDialog
+          user={menuUser}
+          defaultKeys={catalog?.default_menu_keys}
+          onClose={() => setMenuUser(null)}
+          onSaved={(menu_keys) => {
+            setUsers((list) => list.map((u) => u.id === menuUser.id ? { ...u, menu_keys } : u));
+            setMenuMessage(`已保存 ${menuUser.email} 的菜单。该用户刷新页面后即可看到更改。`);
+            setMenuUser(null);
+          }}
+        />
       )}
 
       {editing && catalog && (

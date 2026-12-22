@@ -61,6 +61,7 @@ def _resolve_session_principal(session: str) -> Dict[str, Any]:
         "email": u["email"],
         "permissions": u.get("permissions", []) or [],
         "position": u.get("position", ""),
+        "menu_keys": u["menu_keys"],
     }
 
 

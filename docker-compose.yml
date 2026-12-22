@@ -1,7 +1,7 @@
 services:
   app:
     build: .
-    container_name: ivyea-ops
+    container_name: vamz
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:80"

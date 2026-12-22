@@ -2,7 +2,7 @@
 set -e
 
 # ═══════════════════════════════════════════════════
-# IvyeaOps — Smart Setup Script
+# VAmz — Smart Setup Script
 # Auto-detects & installs all dependencies
 # ═══════════════════════════════════════════════════
 
@@ -19,7 +19,7 @@ err()  { echo -e "${RED}  ✗ $1${NC}"; }
 
 echo ""
 echo "  ╔═══════════════════════════════════════╗"
-echo "  ║     IvyeaOps — Smart Installer         ║"
+echo "  ║     VAmz — Smart Installer             ║"
 echo "  ╚═══════════════════════════════════════╝"
 echo ""
 
@@ -239,21 +239,21 @@ echo ""
 echo ""
 
 # ── Step 3: Clone repo ────────────────────────────
-log "Step 3/5 — Getting IvyeaOps..."
+log "Step 3/5 — Getting VAmz..."
 echo ""
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$SCRIPT_DIR"
 
 if [[ -f "$REPO_DIR/docker-compose.yml" ]]; then
-    ok "Already in IvyeaOps directory"
+    ok "Already in VAmz directory"
 else
-    log "Cloning IvyeaOps..."
-    git clone https://github.com/Hector-xue/IvyeaOps.git "$HOME/ivyea-ops" 2>/dev/null || {
-        err "Failed to clone IvyeaOps."
+    log "Cloning VAmz..."
+    git clone --single-branch --branch VAmz https://github.com/iotwlw/IvyeaOps.git "$HOME/VAmz" 2>/dev/null || {
+        err "Failed to clone VAmz."
         exit 1
     }
-    REPO_DIR="$HOME/ivyea-ops"
+    REPO_DIR="$HOME/VAmz"
     cd "$REPO_DIR"
     ok "Cloned to $REPO_DIR"
 fi
@@ -311,7 +311,7 @@ done
 echo ""
 echo "  ╔═══════════════════════════════════════╗"
 echo "  ║                                       ║"
-echo "  ║   IvyeaOps is ready!                   ║"
+echo "  ║   VAmz is ready!                       ║"
 echo "  ║                                       ║"
 echo "  ║   Open: http://localhost:${PORT:-8080}           ║"
 echo "  ║                                       ║"

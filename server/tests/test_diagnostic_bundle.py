@@ -151,7 +151,7 @@ def test_endpoint_returns_a_zip_attachment(admin_client):
     assert r.status_code == 200
     assert r.headers["content-type"] == "application/zip"
     assert "attachment" in r.headers["content-disposition"]
-    assert "ivyea-ops-diagnostic-" in r.headers["content-disposition"]
+    assert "VAmz-diagnostic-" in r.headers["content-disposition"]
     with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
         assert "versions.json" in zf.namelist()
         assert zf.testzip() is None

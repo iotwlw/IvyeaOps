@@ -1,4 +1,4 @@
-# IvyeaOps 协作规约
+# VAmz 协作规约
 
 面向在这个仓库里干活的**任何** AI 编码助手（Claude Code / Codex / Hermes / Cursor / Kiro …），
 以及未来的自己。

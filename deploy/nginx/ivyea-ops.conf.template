@@ -9,7 +9,7 @@
 # Rate-limit zone for the login endpoint. 10 r/m per client IP is well above
 # any legitimate human retry rate but low enough to blunt credential-stuffing.
 # 10m of shared memory tracks ~160k unique IPs, more than enough.
-limit_req_zone $binary_remote_addr zone=ivyeaops_login:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=vamz_login:10m rate=10r/m;
 
 # --- HTTP → HTTPS redirect ---
 server {
@@ -66,7 +66,7 @@ server {
     # burst=5 nodelay allows a small flurry (form resubmit, double-click)
     # before returning 429.
     location = /api/auth/login {
-        limit_req zone=ivyeaops_login burst=5 nodelay;
+        limit_req zone=vamz_login burst=5 nodelay;
         limit_req_status 429;
         proxy_pass http://127.0.0.1:${IVYEA_OPS_PORT};
         proxy_set_header Host $host;
@@ -81,7 +81,7 @@ server {
     location ~* \.apk$ {
         proxy_pass http://127.0.0.1:${IVYEA_OPS_PORT};
         default_type application/vnd.android.package-archive;
-        add_header Content-Disposition 'attachment; filename="ivyea-ops.apk"';
+        add_header Content-Disposition 'attachment; filename="VAmz.apk"';
     }
 
     # --- Long-running AI endpoints ---
@@ -103,7 +103,7 @@ server {
         send_timeout 900s;
     }
 
-    # --- IvyeaOps: everything by default ---
+    # --- VAmz: everything by default ---
     # FastAPI serves both /api/* and the built React SPA on 127.0.0.1:${IVYEA_OPS_PORT}.
     location / {
         proxy_pass http://127.0.0.1:${IVYEA_OPS_PORT};

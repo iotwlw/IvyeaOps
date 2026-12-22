@@ -68,7 +68,7 @@ def test_windows_dirs_have_defaults_without_env():
 # ── 放行本程序自己的目录 ──────────────────────────────────────────────────────
 
 def test_allow_exempts_the_app_own_dirs_only():
-    root = r"C:\Program Files\IvyeaOps"
+    root = r"C:\Program Files\VAmz"
     assert system_dir_hit(root + r"\data\x.db", platform="win32", env=WIN_ENV, allow=[root]) is None
     assert system_dir_hit(r"C:\Program Files\Other", platform="win32", env=WIN_ENV, allow=[root])
     assert system_dir_hit("/usr/local/ivyea-ops/data", platform="linux", allow=["/usr/local/ivyea-ops"]) is None

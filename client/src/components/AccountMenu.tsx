@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { menuVisible, type Visibility } from "../lib/navRegistry";
 import Icon from "./Icon";
 import { openSettings } from "../lib/settingsNav";
 import { THEMES, themeLabel } from "../lib/themes";
@@ -30,7 +30,7 @@ import BrandLogo from "./BrandLogo";
 export type AccountMenuProps = {
   collapsed: boolean;
   username: string;
-  isAdmin: boolean;
+  visibility: Visibility;
   /** 当前主题 id + 切换回调（整块主题选择器从顶栏搬进这里） */
   theme: string;
   onSelectTheme: (id: string) => void;
@@ -53,12 +53,15 @@ export type AccountMenuProps = {
 
 export default function AccountMenu(props: AccountMenuProps) {
   const {
-    collapsed, username, isAdmin, theme, onSelectTheme,
+    collapsed, username, visibility, theme, onSelectTheme,
     versionLabel, hasUpdate, updateTitle, updating, onUpdate,
     isConsoleShell, onToggleShell, onManual, onTour, onLogout, onNavigated,
   } = props;
 
-  const navigate = useNavigate();
+  const { isAdmin } = visibility;
+  const show = (key: string) => menuVisible(visibility, key);
+  const hasPreferences = show("theme") || show("appearance");
+  const hasActions = show("layout") || show("settings") || show("manual") || (show("tour") && !!onTour);
   const [open, setOpen] = useState(false);
   const [themesOpen, setThemesOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -114,55 +117,65 @@ export default function AccountMenu(props: AccountMenuProps) {
             </>
           ) : (
             <>
-              <button className="sb-menu-item" onClick={() => setThemesOpen(true)}>
-                <i className="sb-menu-ic"><Icon name="theme" size={15} /></i>
-                <span className="sb-menu-label">主题</span>
-                <span className="sb-menu-tail">{THEMES.find((t) => t.id === theme)?.name ?? themeLabel(theme)}<Icon name="chev-right" size={14} /></span>
-              </button>
+              {show("theme") && (
+                <button className="sb-menu-item" onClick={() => setThemesOpen(true)}>
+                  <i className="sb-menu-ic"><Icon name="theme" size={15} /></i>
+                  <span className="sb-menu-label">主题</span>
+                  <span className="sb-menu-tail">{THEMES.find((t) => t.id === theme)?.name ?? themeLabel(theme)}<Icon name="chev-right" size={14} /></span>
+                </button>
+              )}
               {/* 直接落到外观区。**开对话框而不是跳页**：改字号是"顺手调一下"，
                   不该把人从当前工作里赶出去；而且只 navigate 到设置首页的话，
                   用户还得自己在二十来个分区里找 —— 那等于这一项没做。 */}
-              <button className="sb-menu-item" onClick={run(() => openSettings("appearance"))}>
-                <i className="sb-menu-ic"><Icon name="font" size={15} /></i>
-                <span className="sb-menu-label">字体与字号</span>
-              </button>
-              <div className="sb-menu-sep" />
-              <button className="sb-menu-item" onClick={run(onToggleShell)}>
-                <i className="sb-menu-ic"><Icon name="layout" size={15} /></i>
-                <span className="sb-menu-label">布局</span>
-                <span className="sb-menu-tail">{isConsoleShell ? "任务台" : "经典"}<Icon name="swap" size={14} /></span>
-              </button>
-              {isAdmin && (
+              {show("appearance") && (
+                <button className="sb-menu-item" onClick={run(() => openSettings("appearance"))}>
+                  <i className="sb-menu-ic"><Icon name="font" size={15} /></i>
+                  <span className="sb-menu-label">字体与字号</span>
+                </button>
+              )}
+              {hasPreferences && hasActions && <div className="sb-menu-sep" />}
+              {show("layout") && (
+                <button className="sb-menu-item" onClick={run(onToggleShell)}>
+                  <i className="sb-menu-ic"><Icon name="layout" size={15} /></i>
+                  <span className="sb-menu-label">布局</span>
+                  <span className="sb-menu-tail">{isConsoleShell ? "任务台" : "经典"}<Icon name="swap" size={14} /></span>
+                </button>
+              )}
+              {show("settings") && (
                 <button className="sb-menu-item" onClick={run(() => openSettings())}>
                   <i className="sb-menu-ic"><Icon name="settings" size={15} /></i>
                   <span className="sb-menu-label">系统配置</span>
                 </button>
               )}
-              <button className="sb-menu-item" onClick={run(onManual)}>
-                <i className="sb-menu-ic"><Icon name="manual" size={15} /></i>
-                <span className="sb-menu-label">使用手册</span>
-              </button>
-              {onTour && (
+              {show("manual") && (
+                <button className="sb-menu-item" onClick={run(onManual)}>
+                  <i className="sb-menu-ic"><Icon name="manual" size={15} /></i>
+                  <span className="sb-menu-label">使用手册</span>
+                </button>
+              )}
+              {show("tour") && onTour && (
                 <button className="sb-menu-item" onClick={run(onTour)}>
                   <i className="sb-menu-ic"><Icon name="help" size={15} /></i>
                   <span className="sb-menu-label">本页引导</span>
                 </button>
               )}
-              <div className="sb-menu-sep" />
+              {(hasPreferences || hasActions) && show("version") && <div className="sb-menu-sep" />}
               {/* 版本与更新。非管理员没有更新权限，只看版本号。 */}
-              <button
-                className={"sb-menu-item" + (hasUpdate ? " has-update" : "")}
-                onClick={isAdmin ? run(onUpdate) : undefined}
-                disabled={!isAdmin || updating}
-                title={updateTitle}
-              >
-                <i className="sb-menu-ic"><Icon name="version" size={15} /></i>
-                <span className="sb-menu-label">版本 {versionLabel}</span>
-                <span className="sb-menu-tail">
-                  {updating ? "更新中…" : hasUpdate ? "有新版本 →" : isAdmin ? "检查更新" : ""}
-                </span>
-              </button>
-              <div className="sb-menu-sep" />
+              {show("version") && (
+                <button
+                  className={"sb-menu-item" + (hasUpdate ? " has-update" : "")}
+                  onClick={isAdmin ? run(onUpdate) : undefined}
+                  disabled={!isAdmin || updating}
+                  title={updateTitle}
+                >
+                  <i className="sb-menu-ic"><Icon name="version" size={15} /></i>
+                  <span className="sb-menu-label">版本 {versionLabel}</span>
+                  <span className="sb-menu-tail">
+                    {updating ? "更新中…" : hasUpdate ? "有新版本 →" : isAdmin ? "检查更新" : ""}
+                  </span>
+                </button>
+              )}
+              {(hasPreferences || hasActions || show("version")) && <div className="sb-menu-sep" />}
               <button className="sb-menu-item" onClick={run(onLogout)}>
                 <i className="sb-menu-ic"><Icon name="logout" size={15} /></i>
                 <span className="sb-menu-label">退出登录</span>
@@ -175,19 +188,19 @@ export default function AccountMenu(props: AccountMenuProps) {
       <button
         className={"sb-acct" + (open ? " open" : "")}
         onClick={() => setOpen((v) => !v)}
-        title={collapsed ? `${username || "账户"} · ${versionLabel}` : "设置"}
+        title={collapsed ? (username || "账户") : "账户菜单"}
         aria-haspopup="menu"
         aria-expanded={open}
       >
         {/* 头像位放 Ivyea logo 而不是姓名首字母：这个位置**点不出上传头像**，
             那就不该摆一个看起来可以换、其实换不了的占位符。 */}
         <span className="sb-acct-avatar">
-          <BrandLogo alt="Ivyea" />
+          <BrandLogo alt="VAmz" />
           {hasUpdate && <span className="sb-acct-dot" aria-label="发现新版本" />}
         </span>
         <span className="sb-acct-text">
           <span className="sb-acct-name">{username || "账户"}</span>
-          <span className="sb-acct-sub">{versionLabel}</span>
+          {show("version") && <span className="sb-acct-sub">{versionLabel}</span>}
         </span>
         <i className="sb-acct-gear"><Icon name="settings" size={15} /></i>
       </button>

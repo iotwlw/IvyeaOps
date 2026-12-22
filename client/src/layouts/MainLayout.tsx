@@ -12,6 +12,8 @@ import {
   boardPath,
   classicSections,
   isFullPage,
+  landingPath,
+  menuVisible,
   primaryItems,
   readShellMode,
   toolSections,
@@ -87,10 +89,14 @@ const HIDDEN_STYLE: CSSProperties = {
 export default function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { role, username, permissions } = useAuth();
+  const { role, username, menuKeys } = useAuth();
   const isAdmin = role === "admin";
-  const visibility = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
+  const visibility = useMemo(() => ({ isAdmin, menuKeys }), [isAdmin, menuKeys]);
 
+  const showPins = menuVisible(visibility, "pinned-tools");
+  const showSkills = showPins && menuVisible(visibility, "capabilities");
+  const showTour = menuVisible(visibility, "tour");
+  const showInbox = menuVisible(visibility, "inbox");
   const [shell, setShell] = useState<ShellMode>(readShellMode);
   const isConsoleShell = shell === "console";
 
@@ -129,6 +135,7 @@ export default function MainLayout() {
   // a tool is pinned/unpinned (SkillTools dispatches 'ivyea-ops:pinned-changed').
   const [pinnedTools, setPinnedTools] = useState<{ name: string; icon: string; label: string }[]>([]);
   useEffect(() => {
+    if (!showSkills) return;
     let alive = true;
     const load = async () => {
       try {
@@ -145,7 +152,7 @@ export default function MainLayout() {
     const onChange = () => load();
     window.addEventListener("ivyea-ops:pinned-changed", onChange);
     return () => { alive = false; window.removeEventListener("ivyea-ops:pinned-changed", onChange); };
-  }, []);
+  }, [showSkills]);
 
   const [appVersion, setAppVersion] = useState("dev");
   /* 升级后的一次性更新说明。在 state 初值里判定（只读 localStorage，不发请求），
@@ -250,6 +257,7 @@ export default function MainLayout() {
   // ⌘K / Ctrl+K 唤起「全部工具」。**输入框里不抢** —— 用户正在打字时按下
   // ⌘K 的意图几乎不可能是"我要换个板块"。
   useEffect(() => {
+    if (!toolCount) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "k" && e.key !== "K") return;
       if (!e.metaKey && !e.ctrlKey) return;
@@ -262,7 +270,7 @@ export default function MainLayout() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [toolCount]);
 
   // Persistent boards (terminal / agents): once visited, stay mounted forever.
   const [persistentVisited, setPersistentVisited] = useState<Set<string>>(() => new Set());
@@ -329,7 +337,7 @@ export default function MainLayout() {
     }
     if (updateInfo && !updateInfo.platform_update_supported) {
       alert(updateInfo.detail || "当前平台暂不支持应用内自动更新，将打开 Release 页面。");
-      window.open(updateInfo.release_url || "https://github.com/Hector-xue/IvyeaOps/releases/latest", "_blank");
+      window.open(updateInfo.release_url || "https://github.com/iotwlw/IvyeaOps/releases/latest", "_blank");
       return;
     }
     // In-app modal drives the whole flow: download w/ progress → install → poll
@@ -355,7 +363,7 @@ export default function MainLayout() {
   const [tourOn, setTourOn] = useState(false);
   useEffect(() => {
     const p = location.pathname;
-    if (!hasTour(p)) { setTourOn(false); return; }
+    if (!showTour || !hasTour(p)) { setTourOn(false); return; }
     if (p !== "/console") { setTourOn(false); return; }
     let seen = false;
     try { seen = localStorage.getItem("ivyea-tour:" + p) === "1"; } catch { /* ignore */ }
@@ -365,7 +373,7 @@ export default function MainLayout() {
       try { localStorage.setItem("ivyea-tour:" + p, "1"); } catch { /* ignore */ }
     }, 700); // let the board render first
     return () => clearTimeout(t);
-  }, [location.pathname]);
+  }, [location.pathname, showTour]);
 
   // 顶栏那个秒级时钟已经删掉：系统托盘本来就有时间，而它每秒一次 setState
   // 会把整个外壳重渲染一遍 —— 拿一次全树重绘换一个谁都不看的信息。
@@ -389,7 +397,10 @@ export default function MainLayout() {
     writeShellMode(next);
     // 落地页跟着外壳走：切回经典就把停在任务台的人送回运营驾驶舱，反之亦然，
     // 免得切完之后站在一个新外壳才有的页面上。
-    if (next === "classic" && location.pathname === "/console") navigate("/dashboard");
+    if (next === "classic" && location.pathname === "/console") {
+      const to = landingPath(visibility, next);
+      if (to && to !== location.pathname) navigate(to);
+    }
   };
 
   const startNewTask = () => {
@@ -424,6 +435,7 @@ export default function MainLayout() {
   // 收件箱未读数：60 秒一轮（页面不可见时不问），收件箱里读了 / 处理了会广播事件立刻刷新。
   const [inboxUnread, setInboxUnread] = useState(0);
   useEffect(() => {
+    if (!showInbox) return;
     let alive = true;
     const pull = () => {
       if (document.visibilityState !== "visible") return;
@@ -439,7 +451,7 @@ export default function MainLayout() {
       window.removeEventListener(INBOX_CHANGED_EVENT, pull);
       document.removeEventListener("visibilitychange", pull);
     };
-  }, []);
+  }, [showInbox]);
 
   const [lastConsoleSession, setLastConsoleSession] = useState("");
   useEffect(() => {
@@ -475,12 +487,12 @@ export default function MainLayout() {
 
   // 「我的工具」= 钉住的板块（本机偏好）+ 钉住的技能工具（有后端）。两者来源
   // 不同但对用户是同一件事：我自己挑出来常用的那几个。
-  const pinnedGroup = (pinnedTools.length > 0 || pinnedBoardItems.length > 0) && (
+  const pinnedGroup = showPins && ((showSkills && pinnedTools.length > 0) || pinnedBoardItems.length > 0) && (
     <div>
       {divider}
       {!railCollapsed && <div style={{ fontSize: "var(--fs-9)", color: "var(--t3)", padding: "4px 16px 2px", letterSpacing: ".08em" }}>我的工具</div>}
       {pinnedBoardItems.map(renderNavItem)}
-      {pinnedTools.map((pt) => {
+      {showSkills && pinnedTools.map((pt) => {
         const to = `/skill-tools?tool=${encodeURIComponent(pt.name)}`;
         const active = location.pathname === "/skill-tools" &&
           new URLSearchParams(location.search).get("tool") === pt.name;
@@ -500,6 +512,28 @@ export default function MainLayout() {
     </div>
   );
 
+  const newTaskButton = menuVisible(visibility, "new-task") && (
+    <div className="sb-nav-top">
+      <button
+        className="ni ni-action"
+        onClick={startNewTask}
+        title={railCollapsed ? "新建任务" : undefined}
+        data-tour="console-new"
+      >
+        <i className="ic"><Icon name="new-task" /></i>
+        <span className="ni-label">新建任务</span>
+      </button>
+    </div>
+  );
+  const workspace = menuVisible(visibility, "workspace") && (
+    <SessionRail
+      collapsed={railCollapsed}
+      activeSessionId={activeSessionId}
+      onNavigate={() => isMobile && setMobileMenu(false)}
+      compact={location.pathname !== "/console"}
+    />
+  );
+
   return (
     <div className="app">
       {/* SIDEBAR */}
@@ -517,9 +551,9 @@ export default function MainLayout() {
           : (railCollapsed ? undefined : { width: sbWidth, minWidth: sbWidth })}
       >
         <div className="sb-logo">
-          <div className="sb-logo-name" title="IvyeaOps">
+          <div className="sb-logo-name" title="VAmz">
             <BrandLogo className="sb-logo-img" />
-            <span className="sb-logo-text">IvyeaOps</span>
+            <span className="sb-logo-text">VAmz</span>
           </div>
           <button
             className="sb-toggle"
@@ -546,17 +580,7 @@ export default function MainLayout() {
                * 现在固定区里只剩「新建任务」这一个按钮，它高度恒定，撑不爆任何东西。
                */}
               {/* ── 冻结区：只有「新建任务」──────────────────────────────── */}
-              <div className="sb-nav-top">
-                <button
-                  className="ni ni-action"
-                  onClick={startNewTask}
-                  title={railCollapsed ? "新建任务" : undefined}
-                  data-tour="console-new"
-                >
-                  <i className="ic"><Icon name="new-task" /></i>
-                  <span className="ni-label">新建任务</span>
-                </button>
-              </div>
+              {newTaskButton}
 
               {/* ── 滚动区：一级项 / 全部工具 / 会话 / 我的工具，一条滚到底 ── */}
               <div className="sb-nav-scroll scroll-thin">
@@ -602,12 +626,7 @@ export default function MainLayout() {
                  * **这里永远是任务台的会话列表，不给板块接管。** 曾经让终端页把自己的
                  * 终端列表画到这儿，结果是主侧边栏在不同板块下变成不同东西 —— 全局导航
                  * 就不再是全局的了。板块自己的列表归板块自己的页面。 */}
-                <SessionRail
-                  collapsed={railCollapsed}
-                  activeSessionId={activeSessionId}
-                  onNavigate={() => isMobile && setMobileMenu(false)}
-                  compact={location.pathname !== "/console"}
-                />
+                {workspace}
 
                 {/* 「我的工具」（钉住的板块和技能）跟着一起滚 —— 用户要的是
                     "只冻结新建任务那一栏"，多钉一块在底下就又变成两种滚动行为了。 */}
@@ -616,13 +635,16 @@ export default function MainLayout() {
             </>
           ) : (
             <>
-              {/* ── 旧壳：改造前的四段分组，逐条一致 ─────────────────────── */}
+              {/* 经典布局同样展示已勾选的主导航和工作区。 */}
+              {newTaskButton}
+              {primary.map(renderNavItem)}
               {legacySections.map((sec, si) => (
                 <div key={sec.title}>
                   {si > 0 && divider}
                   {sec.items.map(renderNavItem)}
                 </div>
               ))}
+              {workspace}
               {pinnedGroup}
             </>
           )}
@@ -632,7 +654,7 @@ export default function MainLayout() {
         <AccountMenu
           collapsed={railCollapsed}
           username={username}
-          isAdmin={isAdmin}
+          visibility={visibility}
           theme={theme}
           onSelectTheme={selectTheme}
           versionLabel={versionLabel}
@@ -716,7 +738,7 @@ export default function MainLayout() {
         </div>
       </div>
       <ToolsOverlay
-        open={toolsOverlay}
+        open={toolsOverlay && toolCount > 0}
         onClose={closeTools}
         anchor={toolsFromRail ? toolsBtn : null}
         visibility={visibility}
@@ -732,7 +754,7 @@ export default function MainLayout() {
       )}
       {/* 默认主题换成门道之后，给老用户的一次性告知。
           不用 toast：ToastProvider 是各页面自己挂的，外壳这一层拿不到。 */}
-      {themeMigrated && (
+      {themeMigrated && menuVisible(visibility, "theme") && (
         // 底部居中（右下角是可拖的智能体球和额度条，会盖住它）；字一整行在上、按钮一行在下，不挤成窄窄一列
         <div className="wb-toast theme-migrated-note" role="status"
              style={{ position: "fixed", left: 0, right: 0, bottom: 16, margin: "0 auto", zIndex: 200,   // 不用 transform 居中：wb-toast 的入场动画会把它抹掉
@@ -752,7 +774,7 @@ export default function MainLayout() {
           其余板块保留 —— 在那儿它是"随手问一句"的快捷方式，仍然有用。 */}
       {/* 悬浮助手：任务台、外部智能体本身就是对话页，不挂。终端页挂（2026-12-10 用户：手机终端页「没有对话标」）——
           以前怕压住终端底部的工具条，现在球和额度小标都能拖开、位置记住。 */}
-      {!["/console", "/agents"].includes(location.pathname) && <IvyeaAgentDock />}
+      {menuVisible(visibility, "console") && !["/console", "/agents"].includes(location.pathname) && <IvyeaAgentDock />}
       <FabAccessoryHost ctx={visibility} />
     </div>
   );

@@ -2,7 +2,7 @@
  * 板块注册表 —— 全站唯一的板块真相源。
  *
  * 改造前这些信息散在四张互相平行、必须手工保持同步的表里：
- *   - MainLayout 的 `NAV`              侧边栏分组与 RBAC
+ *   - MainLayout 的 `NAV`              侧边栏分组与菜单显示
  *   - MainLayout 的 `PATH_LABEL`       顶栏面包屑
  *   - MainLayout 的 `KEEP_ALIVE_BOARDS` 常驻挂载的长任务板块
  *   - lib/tours 的 `TOURS`             各板块引导（仍留在原处，这里只判断有无）
@@ -46,10 +46,6 @@ export type BoardEntry = {
   group: NavGroup;
   /** 顶栏面包屑文案（如 "~/首页"）；省略则显示 "~/"。 */
   pathLabel?: string;
-  /** true = 仅管理员可见（非管理员需在 permissions 里拿到 `key`）。语义与改造前的 canSee 完全一致。 */
-  admin?: boolean;
-  /** 可授权的模块 key，对应后端 MODULE_CATALOG。 */
-  key?: string;
   /** 长任务板块：首次访问后常驻挂载、切走仅隐藏，保住进行中的轮询/流式任务。 */
   keepAlive?: boolean;
   /** 终端 / 外部智能体：常驻挂载以保住 WebSocket 与会话状态。 */
@@ -85,23 +81,22 @@ export const BOARDS: BoardEntry[] = [
   },
   {
     to: "/approvals", icon: "approval", label: "待审批", group: "automation",
-    pathLabel: "~/待审批", admin: false, key: "agents", ready: true,
+    pathLabel: "~/待审批", ready: true,
   },
   {
     // 原「定时任务」：按业务线看各个自动化环节（定时任务模板、后台同步、买家来信……）。
     // 旧路由 /schedules 跳到这里。
     to: "/automation", icon: "schedule", label: "自动化", group: "automation",
-    pathLabel: "~/自动化", admin: false, key: "agents", ready: true,
+    pathLabel: "~/自动化", ready: true,
   },
 
   // ── 工具（旧壳「工具」段，顺序不变）───────────────────────────────────────
   // 运营驾驶舱。改造前它挂在 "/"；现在 "/" 变成按外壳模式分流的落地跳转，
   // 驾驶舱有了自己的固定地址，两套外壳都能稳定链到它。
   {
-    // 经营分析：生意整体怎么样、为什么（领星产品表现按天入本地仓）。只有管理员 ——
-    // 和我的店铺一样是自家经营数据，后端 /api/bi 挂着 require_admin。
+    // 经营分析：生意整体怎么样、为什么（领星产品表现按天入本地仓）。后端 /api/bi 仍要求管理员身份。
     to: "/bi", icon: "bi", label: "经营分析", desc: "销售、广告、利润看板", group: "tools", legacySection: "运营",
-    pathLabel: "~/经营分析", admin: true, ready: true,
+    pathLabel: "~/经营分析", ready: true,
   },
   {
     to: "/dashboard", icon: "home", label: "市场看板", desc: "大盘、关键词、竞品", group: "tools", legacySection: "运营",
@@ -115,10 +110,10 @@ export const BOARDS: BoardEntry[] = [
     },
   },
   {
-    // 我的店铺：原驾驶舱的经营侧（领星）。只有管理员 —— 广告看板能发起会改线上
+    // 我的店铺：原驾驶舱的经营侧（领星）。原有接口仍要求管理员身份， 广告看板能发起会改线上
     // 投放的调整，后端 /api/cockpit 与 /api/lingxing 也有真闸。
     to: "/store", icon: "store", label: "我的店铺", desc: "广告、利润、库存、工单", group: "tools", legacySection: "运营",
-    pathLabel: "~/我的店铺", admin: true, ready: true,
+    pathLabel: "~/我的店铺", ready: true,
   },
   {
     to: "/market", icon: "market", label: "市场调研", desc: "词和 ASIN 的调研", group: "tools", legacySection: "运营",
@@ -146,7 +141,7 @@ export const BOARDS: BoardEntry[] = [
   },
   {
     to: "/listing", icon: "listing", label: "Listing 工作台", desc: "采集、文案、整套主图", group: "tools", legacySection: "运营",
-    pathLabel: "~/Listing 工作台", admin: true, key: "listing", ready: true,
+    pathLabel: "~/Listing 工作台", ready: true,
     scene: {
       icon: "listing", label: "Listing 诊断",
       prompt: "ASIN  这条 Listing 为什么不转化？帮我拉真实数据做质量诊断。",
@@ -154,11 +149,11 @@ export const BOARDS: BoardEntry[] = [
   },
   {
     to: "/image-translate", icon: "translate", label: "图片翻译", desc: "图里的字换成别的语言", group: "tools", legacySection: "运营",
-    pathLabel: "~/图片翻译", admin: true, key: "image-translate", ready: true,
+    pathLabel: "~/图片翻译", ready: true,
   },
   {
     to: "/tools", icon: "analysis", label: "分析工具", desc: "审计、流量、评论分析", group: "tools", legacySection: "运营",
-    pathLabel: "~/分析工具", admin: true, key: "tools", keepAlive: true, ready: true,
+    pathLabel: "~/分析工具", keepAlive: true, ready: true,
     scene: {
       icon: "analysis", label: "关键词竞争",
       prompt: "帮我分析「」这个关键词在美国站的竞争格局，并给出切入建议。",
@@ -177,19 +172,19 @@ export const BOARDS: BoardEntry[] = [
   {
     to: "/brain?tab=governance", path: "/brain", icon: "brain", label: "知识库", desc: "资料、问答、记忆",
     group: "tools", legacySection: "知识",
-    pathLabel: "~/知识库", admin: true, key: "brain", ready: true,
+    pathLabel: "~/知识库", ready: true,
   },
   {
     to: "/terminal", icon: "terminal", label: "服务器终端", desc: "在网页里用命令行", group: "tools", legacySection: "系统",
-    pathLabel: "~/服务器终端", admin: true, key: "terminal", persistent: true, ready: true,
+    pathLabel: "~/服务器终端", persistent: true, ready: true,
   },
   {
     to: "/servmon", icon: "monitor", label: "服务器监控", desc: "进程、内存、用量", group: "tools", legacySection: "系统",
-    pathLabel: "~/服务器监控", admin: true, key: "servmon", ready: true,
+    pathLabel: "~/服务器监控", ready: true,
   },
   {
     to: "/agents", icon: "agents", label: "外部智能体", desc: "Claude Code、Codex 等", group: "tools", legacySection: "系统",
-    pathLabel: "~/外部智能体", admin: true, key: "agents",
+    pathLabel: "~/外部智能体",
     persistent: true, fullPage: true, ready: true,
   },
 
@@ -262,19 +257,50 @@ export function isFullPage(pathname: string): boolean {
   return FULL_PAGE.has(pathname);
 }
 
-/** 可见性判定 —— 语义与改造前 MainLayout 的 canSee 逐字一致。 */
-export type Visibility = { isAdmin: boolean; permissions: string[] };
+// 菜单只决定导航展示，不读写原有的 API 权限。板块用路径作键，过滤掉查询参数，
+// 避免“待审批 / 自动化 / 外部智能体”共享同一个授权键而无法分开勾选。
+export type Visibility = { isAdmin: boolean; menuKeys: string[] };
+export const EXTRA_MENUS = [
+  { key: "workspace", label: "工作区" },
+  { key: "new-task", label: "新建任务" },
+  { key: "pinned-tools", label: "我的工具" },
+  { key: "theme", label: "主题" },
+  { key: "appearance", label: "字体与字号" },
+  { key: "layout", label: "布局" },
+  { key: "settings", label: "系统配置" },
+  { key: "manual", label: "使用手册" },
+  { key: "tour", label: "本页引导" },
+  { key: "version", label: "版本信息" },
+];
+
+const boardMenu = (b: BoardEntry) => ({ key: boardPath(b).slice(1), label: b.label });
+const SIDEBAR_EXTRAS = new Set(["workspace", "new-task", "pinned-tools"]);
+const SECTIONS: LegacySection[] = ["运营", "知识", "系统"];
+
+export const MENU_GROUPS = [
+  { title: "主导航", items: [
+    ...READY.filter((b) => !b.legacySection).map(boardMenu),
+    ...EXTRA_MENUS.filter((m) => SIDEBAR_EXTRAS.has(m.key)),
+  ] },
+  ...SECTIONS.map((title) => ({
+    title, items: READY.filter((b) => b.legacySection === title).map(boardMenu),
+  })),
+  { title: "账户菜单", items: EXTRA_MENUS.filter((m) => !SIDEBAR_EXTRAS.has(m.key)) },
+];
+
+export function menuVisible(v: Visibility, key: string): boolean {
+  return v.isAdmin || v.menuKeys.includes(key);
+}
 
 export function canSee(b: BoardEntry, v: Visibility): boolean {
-  return v.isAdmin || !b.admin || (!!b.key && v.permissions.includes(b.key));
+  return menuVisible(v, boardMenu(b).key);
 }
 
 export type NavSection = { title: string; items: BoardEntry[] };
 
 /** 旧壳侧边栏：改造前那四段，顺序与内容不变。 */
 export function classicSections(v: Visibility): NavSection[] {
-  const order: LegacySection[] = ["运营", "知识", "系统"];
-  return order
+  return SECTIONS
     .map((title) => ({
       title,
       items: READY.filter((b) => b.legacySection === title && canSee(b, v)),
@@ -293,8 +319,7 @@ export function primaryItems(v: Visibility): BoardEntry[] {
  * 老用户按原来的记忆就能找到东西。
  */
 export function toolSections(v: Visibility): NavSection[] {
-  const order: LegacySection[] = ["运营", "知识", "系统"];
-  return order
+  return SECTIONS
     .map((title) => ({
       title,
       items: READY.filter(
@@ -334,10 +359,11 @@ export function writeShellMode(mode: ShellMode): void {
   try { localStorage.setItem(SHELL_KEY, mode); } catch { /* ignore */ }
 }
 
-/**
- * 登录后的落地页。新外壳落到任务台；退回经典外壳的人还是落到运营驾驶舱 ——
- * 和改造前看到的第一屏一模一样。
- */
-export function landingPath(): string {
-  return readShellMode() === "classic" ? "/dashboard" : "/console";
+/** 只选择首页，不拦截书签或业务深链。全不选时停留在空状态，仍能退出登录。 */
+export function landingPath(v: Visibility, mode: ShellMode = readShellMode()): string | null {
+  if (mode === "classic" && menuVisible(v, "dashboard")) return "/dashboard";
+  const first = READY.find((b) => canSee(b, v));
+  if (first) return first.to;
+  if (menuVisible(v, "workspace") || menuVisible(v, "new-task")) return "/console";
+  return null;
 }

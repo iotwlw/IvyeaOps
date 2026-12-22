@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 
 
 def _detect_root() -> Path:
-    """Return the IvyeaOps runtime root for source and frozen exe builds."""
+    """Return the VAmz runtime root for source and frozen exe builds."""
     explicit = os.getenv("IVYEA_OPS_ROOT", "").strip()
     if explicit:
         return Path(explicit).expanduser().resolve()
@@ -26,7 +26,7 @@ load_dotenv(_ROOT / "server" / ".env")
 
 # load_dotenv 把 .env 灌进了 os.environ —— 也就是说**每个子进程都能读到**
 # 会话签名密钥和管理员密码哈希（终端里一条 env 命令就全看见了）。这里立刻把
-# IvyeaOps 自己的凭据摘走存进内部字典；下面这些 os.getenv 在摘走**之前**执行，
+# VAmz 自己的凭据摘走存进内部字典；下面这些 os.getenv 在摘走**之前**执行，
 # 读到的仍是正确的值。详见 core/secret_env。
 from app.core import secret_env as _secret_env  # noqa: E402
 

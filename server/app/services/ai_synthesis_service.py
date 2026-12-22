@@ -784,7 +784,7 @@ def has_text_provider() -> bool:
 
 
 _NATIVE_SYSTEM = (
-    "你正在作为 IvyeaOps 的{role}。"
+    "你正在作为 VAmz 的{role}。"
     "先列出可用的数据工具（IvyeaAgent 用 mcp_list_tools；其它智能体看 ivyea-ops 这组 MCP 工具），"
     "调用它们抓真实数据，然后基于真实数据写{deliv}。抓不到数据时必须直说“未取到数据源数据”，不要编造数字。"
     "把【完整{deliv}正文】作为你最后一条消息一次性完整输出——不要在正文之后再追加"

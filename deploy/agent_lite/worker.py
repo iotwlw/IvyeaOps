@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""从 IvyeaOps 的 CodexBackend 裁剪的本地执行器。"""
+"""从 VAmz 的 CodexBackend 裁剪的本地执行器。"""
 from __future__ import annotations
 
 import asyncio

@@ -1,5 +1,5 @@
 [Unit]
-Description=IvyeaOps (Amazon operations hub)
+Description=VAmz (Amazon operations hub)
 After=network.target
 
 [Service]

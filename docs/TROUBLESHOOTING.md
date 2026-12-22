@@ -23,18 +23,15 @@
 **`git clone github.com` 很慢或失败**
 推荐 gh 代理（零登录，Windows 也不弹凭据框）：
 ```bash
-git clone https://gh-proxy.com/https://github.com/Hector-xue/IvyeaOps.git
+git clone --branch VAmz https://gh-proxy.com/https://github.com/iotwlw/IvyeaOps.git VAmz
 ```
 
-**Gitee 镜像弹「Git Credential Manager 登录」框**
-仓库是公开的、本不需要账号，这是 Windows 凭据管理器 + Gitee 匿名限制所致。强制匿名即可：
-```bash
-git -c credential.interactive=never clone https://gitee.com/hectorxue/IvyeaOps.git
-```
-弹出来的框直接关掉也行。
+**下载后找不到 VAmz 分支**
+
+确认远端是 `iotwlw/IvyeaOps`。可直接从 [VAmz 分支](https://github.com/iotwlw/IvyeaOps/tree/VAmz) 下载源码。
 
 **`git pull` 报 `not a git repository`**
-你是下载的 ZIP（解压成 `IvyeaOps-main/`），不带 `.git`，所以用不了 git 命令。要么重新下载 ZIP 覆盖，要么改用上面的 `git clone`（以后 `git pull` 一条命令更新）。
+你是下载的 ZIP（解压成 `IvyeaOps-VAmz/`），不带 `.git`，所以用不了 git 命令。要么重新下载 ZIP 覆盖，要么改用上面的 `git clone`（以后 `git pull` 一条命令更新）。
 
 ---
 
@@ -84,7 +81,7 @@ git -c credential.interactive=never clone https://gitee.com/hectorxue/IvyeaOps.g
 
 **解决**：用最新版脚本即可（`install.ps1` 已带 UTF-8 BOM、两个 `.bat` 已改纯 ASCII）。你若是旧 ZIP，重新拉一份最新代码再装：
 ```powershell
-git clone https://gh-proxy.com/https://github.com/Hector-xue/IvyeaOps.git
+git clone --branch VAmz https://gh-proxy.com/https://github.com/iotwlw/IvyeaOps.git VAmz
 ```
 
 ---
@@ -174,7 +171,7 @@ npm run build
 
 默认只监听 `127.0.0.1`，**别的设备访问不到**。想让**同一 Wi‑Fi / 路由器**下的其他电脑、手机也能用同一台已装好的服务：
 
-- **一键**：双击 **「启动 IvyeaOps (局域网共享).bat」**。它会自动：
+- **一键**：双击 **「启动 VAmz (局域网共享).bat」**。它会自动：
   1. 探测本机局域网 IP；
   2. 把服务绑到 `0.0.0.0`（所有网卡）；
   3. 把该 IP 加进 CSRF 白名单（**否则别的设备会登录 403**）；
@@ -191,4 +188,4 @@ npm run build
 
 ---
 
-> 没覆盖到的问题：带上**完整报错**（前台运行服务/查看日志拿到的那几行）去 [GitHub Issues](https://github.com/Hector-xue/IvyeaOps/issues) 反馈。
+> 没覆盖到的问题：带上**完整报错**（前台运行服务/查看日志拿到的那几行）去 [GitHub Issues](https://github.com/iotwlw/IvyeaOps/issues) 反馈。

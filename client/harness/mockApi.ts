@@ -749,7 +749,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     { id: 1, email: "admin@ivyea.com", role: "admin", status: "active",
       created_at: 1779000000, approved_at: 1779000000, position: "运营负责人",
       permissions: ["dashboard", "market", "playbook", "listing", "lingxing"] },
-    { id: 2, email: "operator-zhang@ivyea.com", role: "user", status: "active",
+    { id: 2, email: "operator-zhang@ivyea.com", role: "user", status: "active", menu_keys: ["console", "workspace"],
       created_at: 1779500000, approved_at: 1779600000, position: "广告优化师",
       permissions: ["lingxing", "market"] },
     { id: 3, email: "newcomer@ivyea.com", role: "user", status: "pending",
@@ -758,6 +758,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       created_at: 1778000000, approved_at: 1778100000, position: "选品", permissions: ["market"] },
   ]],
   ["/auth/admin/permissions-catalog", {
+    default_menu_keys: ["console", "workspace"],
     modules: [
       { key: "dashboard", label: "运营驾驶舱", sensitive: false },
       { key: "market", label: "市场调研", sensitive: false },
@@ -777,7 +778,8 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 权限相关的界面（能力市场里哪些格子该出现）只有用非管理员身份打开才验得到：
   // require_module 对 admin 无条件放行，管理员视角下永远看不见问题。
   ["/auth/me", () => (new URLSearchParams(location.search).get("as") === "user"
-    ? { username: "zhang", role: "user", permissions: [] }
+    ? { username: "zhang", role: "user", permissions: [],
+        menu_keys: new URLSearchParams(location.search).get("menus")?.split(",").filter(Boolean) ?? ["console", "workspace"] }
     : { username: "admin", role: "admin", permissions: [] })],
   // ?setup=1 —— 装成首次安装，进首启向导（连接那一步用的是系统配置同一套连接卡）。
   ["/setup/status", () => (new URLSearchParams(location.search).get("setup") === "1"
@@ -1041,7 +1043,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
               model: { model: "deepseek-v4-pro" } },
   })],
   // 版本卡片 + 一键更新。**默认装成 Windows 内置（frozen）且有新版** —— 这一档的
-  // 结果文案最长（"内置 IvyeaAgent 随 IvyeaOps 一起更新——请用左下角的「更新」…"），
+  // 结果文案最长（"内置 IvyeaAgent 随 VAmz 一起更新——请用左下角的「更新」…"），
   // 版式一旦收不住，就是它把「版本与更新」这张卡撑得老高、连带拉高同排两张。
   // ?agentfrozen=0 换成可独立升级的源码装（结果文案很短，验的是另一端）。
   ["/ivyea-agent/version", () => {
@@ -1055,7 +1057,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     const frozen = new URLSearchParams(location.search).get("agentfrozen") !== "0";
     return frozen
       ? { phase: "done", percent: 100, before: "1.16.3", after: "1.16.3", ok: true,
-          note: "内置 IvyeaAgent 随 IvyeaOps 一起更新——请用左下角的「更新」升级 IvyeaOps 即可。" }
+          note: "内置 IvyeaAgent 随 VAmz 一起更新——请用左下角的「更新」升级 VAmz 即可。" }
       : { phase: "done", percent: 100, before: "1.16.3", after: "1.16.4", ok: true, note: "" };
   }],
   // 模型选择器的数据源。**必须有没配 key 的那几家**：面板把它们收进「未配置密钥」

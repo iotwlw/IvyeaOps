@@ -1,8 +1,8 @@
-# IvyeaOps · 自托管亚马逊运营工作台
+# VAmz · 自托管亚马逊运营工作台
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/Hector-xue/IvyeaOps?label=release)](https://github.com/Hector-xue/IvyeaOps/releases/latest)
-[![Stars](https://img.shields.io/github/stars/Hector-xue/IvyeaOps?style=flat&logo=github)](https://github.com/Hector-xue/IvyeaOps/stargazers)
+[![Release](https://img.shields.io/github/v/release/iotwlw/IvyeaOps?label=release)](https://github.com/iotwlw/IvyeaOps/releases/latest)
+[![Stars](https://img.shields.io/github/stars/iotwlw/IvyeaOps?style=flat&logo=github)](https://github.com/iotwlw/IvyeaOps/stargazers)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
 **开源、自托管的亚马逊运营工作台。** 广告巡检与优化、Listing 整套主图、市场调研、知识库，
@@ -90,16 +90,29 @@
 
 ## 快速开始
 
-**Windows**：到 [Releases](https://github.com/Hector-xue/IvyeaOps/releases/latest) 下载
-`IvyeaOps-Windows-x64.zip`，解压后双击 **`IvyeaOpsServer.exe`**，不用装 Python / Node。
+本分支为 VAmz，基于 [IvyeaOps](https://github.com/Hector-xue/IvyeaOps) 开发。仓库默认分支与本分支独立。首次安装优先使用分支源码。
 
-**macOS**：下载 `IvyeaOps-macOS.zip`，解压后双击 **`IvyeaOps.app`**。首次被拦截时右键 →「打开」一次即可。
+```bash
+git clone --single-branch --branch VAmz https://github.com/iotwlw/IvyeaOps.git VAmz
+cd VAmz
+```
+
+Windows 双击「安装 VAmz.bat」，再双击「启动 VAmz.bat」。Linux 和 macOS 依次运行 `bash scripts/install.sh`、`bash scripts/start.sh`。
+
+### 安装发行包
+
+以下方式适用于发布页已有对应 VAmz 安装包的情况。
+
+**Windows**：到 [Releases](https://github.com/iotwlw/IvyeaOps/releases/latest) 下载
+`VAmz-Windows-x64.zip`，解压后双击 **`VAmzServer.exe`**，不用装 Python / Node。
+
+**macOS**：下载 `VAmz-macOS.zip`，解压后双击 **`VAmz.app`**。首次被拦截时右键 →「打开」一次即可。
 
 **Linux**：
 
 ```bash
-curl -L https://github.com/Hector-xue/IvyeaOps/releases/latest/download/IvyeaOps.zip -o IvyeaOps.zip
-unzip IvyeaOps.zip && cd IvyeaOps
+curl -L https://github.com/iotwlw/IvyeaOps/releases/latest/download/VAmz.zip -o VAmz.zip
+unzip VAmz.zip && cd VAmz
 bash scripts/install.sh && bash scripts/start.sh
 ```
 
@@ -114,6 +127,7 @@ bash scripts/install.sh && bash scripts/start.sh
 ## 团队使用
 
 - **多用户**：同事自助注册，管理员审批后启用。
+- **按人配置菜单**。普通用户默认只看见任务台和工作区。管理员在「系统配置 → 用户与权限 → 菜单配置」中逐项勾选，用户刷新后生效。菜单仅控制显示，业务接口仍按原有授权判断。
 - **按板块授权**：Listing、图片翻译、分析工具、知识库、终端等可逐项授予；内置运营专员、运营主管、设计、技术助理、客服五种岗位预设。
 - **审计流水**：谁在哪个板块做了什么都有记录，凭据自动脱敏。
 - **写操作护栏**：领星写操作默认关闭；开启后受店铺白名单、单次改动幅度上限、多模型复核与人工确认约束。
@@ -165,7 +179,7 @@ bash scripts/install.sh && bash scripts/start.sh
 </table>
 
 **提问和报 Bug**：先查 [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) 和已有
-[Issue](https://github.com/Hector-xue/IvyeaOps/issues)；还没解决就提 Issue，附上**诊断包**（系统配置页一键导出，不含密钥和店铺数据）、复现步骤和版本号。
+[Issue](https://github.com/iotwlw/IvyeaOps/issues)；还没解决就提 Issue，附上**诊断包**（系统配置页一键导出，不含密钥和店铺数据）、复现步骤和版本号。
 这是个人维护的项目，Issue 会在有精力时处理，不承诺响应时间；需要一对一远程协助请走上面的商业合作。
 
 ---

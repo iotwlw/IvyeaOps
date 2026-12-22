@@ -1,4 +1,4 @@
-﻿# Stop the hidden/background IvyeaOps Windows backend.
+﻿# Stop the hidden/background VAmz Windows backend.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "SilentlyContinue"
@@ -7,37 +7,36 @@ $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $PidFile = Join-Path $RepoRoot "data\ivyeaops.pid"
 $Stopped = $false
 
-if (Test-Path $PidFile) {
-    try {
-        $pidText = (Get-Content $PidFile -Raw).Trim()
-        if ($pidText -match '^\d+$') {
-            $proc = Get-Process -Id ([int]$pidText) -ErrorAction SilentlyContinue
-            if ($proc) {
-                Stop-Process -Id $proc.Id -Force
-                $Stopped = $true
-            }
-        }
-    } finally {
-        Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
-    }
+# 源码版先取候选 PID，再核实虚拟环境和启动命令。端口或旧 PID 单独都不够。
+$ServerExe = Join-Path $RepoRoot "VAmzServer.exe"
+$VenvPy = Join-Path $RepoRoot "server\.venv\Scripts\python.exe"
+$Candidates = @(Get-NetTCPConnection -LocalPort 8001 -State Listen | Select-Object -ExpandProperty OwningProcess)
+if (Test-Path -LiteralPath $PidFile) {
+    $pidText = (Get-Content -LiteralPath $PidFile -Raw).Trim()
+    if ($pidText -match '^\d+$') { $Candidates += [int]$pidText }
+    Remove-Item -LiteralPath $PidFile -Force -ErrorAction SilentlyContinue
 }
 
-if (-not $Stopped) {
-    $conn = Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($conn) {
-        Stop-Process -Id $conn.OwningProcess -Force -ErrorAction SilentlyContinue
+foreach ($candidate in ($Candidates | Sort-Object -Unique)) {
+    $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$candidate"
+    if (-not $proc -or $proc.CommandLine -notmatch '\s-m\s+uvicorn\s+app\.main:app\s') { continue }
+    # venv 的启动器会再派生系统 Python，子进程命令行中保留原始解释器完整路径。
+    if ($proc.ExecutablePath -eq $VenvPy -or $proc.CommandLine -match ('^"?' + [regex]::Escape($VenvPy) + '"?\s')) {
+        Stop-Process -Id $proc.ProcessId -Force
         $Stopped = $true
     }
 }
 
-# Also kill `IvyeaOpsServer.exe agent-serve` (:8765) -- it is an IvyeaOpsServer.exe
-# too, so a PID/port-8001-only stop misses it, leaving one IvyeaOpsServer.exe behind
-# after "stop and exit". Kill every instance by image name (/IM, WITHOUT /T so we
-# don't tree-kill this stop script itself).
-try { & taskkill /F /IM IvyeaOpsServer.exe 2>$null | Out-Null; $Stopped = $true } catch {}
+# 打包版的主进程和内置 agent 共用一个 exe，只停止本目录下的实例。
+foreach ($proc in (Get-Process -Name VAmzServer -ErrorAction SilentlyContinue)) {
+    if ($proc.Path -eq $ServerExe) {
+        Stop-Process -InputObject $proc -Force
+        $Stopped = $true
+    }
+}
 
 if ($Stopped) {
-    Write-Host "[IvyeaOps] Background service stopped." -ForegroundColor Green
+    Write-Host "[VAmz] Background service stopped." -ForegroundColor Green
 } else {
-    Write-Host "[IvyeaOps] No running background service found." -ForegroundColor Yellow
+    Write-Host "[VAmz] No running background service found." -ForegroundColor Yellow
 }

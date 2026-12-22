@@ -37,7 +37,7 @@ api.interceptors.response.use(
   },
 );
 
-export type AuthUser = { username: string; role: "admin" | "user"; permissions?: string[]; position?: string };
+export type AuthUser = { username: string; role: "admin" | "user"; menu_keys: string[]; permissions?: string[]; position?: string };
 
 export async function login(username: string, password: string) {
   const { data } = await api.post<AuthUser>("/auth/login", { username, password });
@@ -67,12 +67,13 @@ export type ManagedUser = {
   status: "pending" | "active" | "suspended";
   created_at: number;
   approved_at: number | null;
+  menu_keys: string[];
   position?: string;
   permissions?: string[];
 };
 
 export type PermModule = { key: string; label: string; sensitive: boolean };
-export type PermissionsCatalog = { modules: PermModule[]; positions: Record<string, string[]> };
+export type PermissionsCatalog = { default_menu_keys: string[]; modules: PermModule[]; positions: Record<string, string[]> };
 
 /**
  * 保证"该是数组的就是数组"。
@@ -114,6 +115,15 @@ export async function adminPermissionsCatalog() {
 export async function adminSetUserPermissions(uid: number, position: string, permissions: string[]) {
   const { data } = await api.post(`/auth/admin/users/${uid}/permissions`, { position, permissions });
   return data as { ok: boolean; position: string; permissions: string[] };
+}
+
+/** 菜单显示和接口权限分别保存，避免勾选菜单时改变用户授权。 */
+export async function adminSetUserMenus(uid: number, menuKeys: string[]) {
+  const { data } = await api.post<{ ok: boolean; menu_keys: string[] }>(
+    `/auth/admin/users/${uid}/menus`, { menu_keys: menuKeys },
+  );
+  if (!data?.ok || !Array.isArray(data.menu_keys)) throw new Error("未收到菜单保存结果，请刷新后核对。");
+  return data.menu_keys;
 }
 
 export async function asinInspect(asin: string) {

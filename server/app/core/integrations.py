@@ -6,7 +6,7 @@ Each helper follows the same precedence:
     3. shutil.which / PATH lookup (for binaries)
     4. None (caller decides whether the feature is available)
 
-Nothing here is required for IvyeaOps itself to function. These hooks
+Nothing here is required for VAmz itself to function. These hooks
 exist so the monitor / agent-hub / chat surfaces can light up against
 the user's Hermes / Codex / Kiro / Claude / Bun installs without
 hard-coding paths.

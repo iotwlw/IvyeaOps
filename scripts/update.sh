@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Update IvyeaOps to the latest code — WITHOUT touching your data or config.
+# Update VAmz to the latest code — WITHOUT touching your data or config.
 #
 # Safe by design: git pull only updates tracked code. Your server/.env, the
 # data/ directory (all *.sqlite3 DBs + hub_settings.json + uploads) and
@@ -14,9 +14,9 @@ cd "$(dirname "$0")/.."
 REPO_ROOT="$(pwd)"
 
 GREEN="\033[32m"; YELLOW="\033[33m"; RED="\033[31m"; RESET="\033[0m"
-info() { echo -e "${GREEN}[IvyeaOps]${RESET} $*"; }
-warn() { echo -e "${YELLOW}[IvyeaOps]${RESET} $*"; }
-die()  { echo -e "${RED}[IvyeaOps] ERROR${RESET} $*" >&2; exit 1; }
+info() { echo -e "${GREEN}[VAmz]${RESET} $*"; }
+warn() { echo -e "${YELLOW}[VAmz]${RESET} $*"; }
+die()  { echo -e "${RED}[VAmz] ERROR${RESET} $*" >&2; exit 1; }
 
 [ -d .git ] || die "这不是 git 仓库（你可能是下载的 ZIP）。请改用 git clone 安装后再用本脚本更新，或重新下载最新 ZIP 覆盖代码（注意别覆盖 server/.env 和 data/）。"
 
@@ -47,7 +47,7 @@ if command -v systemctl >/dev/null 2>&1 && systemctl cat ivyea-ops.service >/dev
 fi
 
 if [ -n "$restart_cmd" ]; then
-  info "重启 ivyea-ops 服务使新版本生效..."
+  info "重启 VAmz 服务使新版本生效..."
   if $restart_cmd; then
     info "服务已重启 ✓  新版本已生效（不会再误报“有更新”）。"
   else

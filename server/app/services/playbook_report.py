@@ -214,7 +214,7 @@ async def _playbook_inner(mode: str, query: str, marketplace: str, price: str, c
         names = "、".join(cross_source.label_of(s) for s in dropped)
         mode_word = "ASIN" if mode == "asin" else "关键词"
         yield ({"type": "warn", "detail": f"{names} 没有{mode_word}的统一指标接口（或没配好），这次不参与交叉验证"})
-    # Data credentials belong to IvyeaOps, not to each user's Hermes home.
+    # Data credentials belong to VAmz, not to each user's Hermes home.
     # Server-side MCP prefetch guarantees the saved Sorftime key is injected on
     # Windows first run and for every account.
     hermes_first = False

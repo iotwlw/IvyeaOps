@@ -14,8 +14,8 @@ sudo dnf install -y python3 python3-pip nodejs nginx certbot \
 
 # 选一个目录克隆仓库
 sudo mkdir -p /opt && cd /opt
-git clone https://github.com/YOUR_USERNAME/IvyeaOps.git
-cd IvyeaOps
+git clone --single-branch --branch VAmz https://github.com/iotwlw/IvyeaOps.git VAmz
+cd VAmz
 ```
 
 ## 1. 后端
@@ -66,7 +66,7 @@ npm run build
 cd ..
 cp deploy/install.conf.example deploy/install.conf
 $EDITOR deploy/install.conf
-# 至少设置 SERVER_NAME=ops.example.com、INSTALL_DIR=/opt/IvyeaOps
+# 至少设置 SERVER_NAME=ops.example.com、INSTALL_DIR=/opt/VAmz
 # 并把 PYTHON_BIN 指向 server/.venv/bin/python
 
 bash scripts/render-deploy.sh
@@ -97,7 +97,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now ivyea-ops.service
 
 # CPU 告警 cron（可选，建议开启）
-sudo mkdir -p /var/log/IvyeaOps
+sudo mkdir -p /var/log/VAmz
 sudo cp deploy/dist/cron.d/ivyea-ops-cpu-alert /etc/cron.d/
 ```
 
@@ -118,7 +118,7 @@ curl -sSI https://ops.example.com/ | head -5
 ## 升级更新
 
 ```bash
-cd /opt/IvyeaOps
+cd /opt/VAmz
 git pull
 cd server && .venv/bin/pip install -r requirements.txt && cd ..
 cd client && npm install && npm run build && cd ..

@@ -64,7 +64,7 @@ _DEFAULTS: Dict[str, Any] = {
     "ai_budget_monthly_usd": 0,
     "ai_budget_alerted_month": "",
     # 飞书 / Lark：**一处填写，两处落地**。
-    # 这一组既喂 IvyeaOps 自己的服务器告警（scripts/cpu_alert.py），
+    # 这一组既喂 VAmz 自己的服务器告警（scripts/cpu_alert.py），
     # 也在保存时下推给 IvyeaAgent，供店铺巡检卡片 / 审批回调 / 飞书对话使用
     # （见 services/ivyea_agent_service.sync_feishu_settings）。
     # 键名保留 alert_ 前缀是为了不动存量安装的配置文件和环境变量。
@@ -105,7 +105,7 @@ _DEFAULTS: Dict[str, Any] = {
     # — when off the frontend interceptor and backend engine never fire.
     "autofix_enabled": False,
     # --- 领星 (LingXing) ERP -----------------------------------------------
-    # All LingXing traffic funnels through the IvyeaOps gateway; agents never
+    # All LingXing traffic funnels through the VAmz gateway; agents never
     # see these credentials. Two backends: OpenAPI (data + ad-write) and the
     # optional MCP (AI-native tools for the analysis agent).
     # OpenAPI backbone (data reads + ad-write operations). Credentials from
@@ -263,7 +263,7 @@ _DEFAULTS: Dict[str, Any] = {
     # （它有节流去重、卡片版式、审批按钮和定时器）。这边再放一套阈值只会变成
     # 两处配置打架、或者一个根本不生效的开关。阈值在「系统配置 → 飞书」那一屏。
     # --- External-integration paths ----------------------------------------
-    # Optional: IvyeaOps works standalone without any of these, but the
+    # Optional: VAmz works standalone without any of these, but the
     # monitor page and agent picker light up when you point at the right
     # binaries / databases.  Leave empty to fall back to PATH lookup or
     # disable the corresponding feature.

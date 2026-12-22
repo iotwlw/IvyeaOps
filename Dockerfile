@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════
-# IvyeaOps Dockerfile — with IvyeaAgent built-in
+# VAmz Dockerfile — with IvyeaAgent built-in
 # ═══════════════════════════════════════════════════════════════════
 
 # ── Stage 1: Frontend build ────────────────────────────────────────
@@ -20,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Python dependencies for IvyeaOps
+# Python dependencies for VAmz
 COPY server/requirements.txt ./server/requirements.txt
 RUN pip install --no-cache-dir -r server/requirements.txt
 

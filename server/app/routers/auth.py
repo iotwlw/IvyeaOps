@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
 
 from app.core.config import settings
+from app.core.menus import DEFAULT_MENU_KEYS, MENU_KEYS
 from app.core.security import (
     ADMIN_ID,
     hash_password,
@@ -80,6 +81,18 @@ class LoginOk(BaseModel):
     role: str
     permissions: List[str] = []
     position: str = ""
+    menu_keys: List[str]
+
+
+def _login_info(u: dict) -> LoginOk:
+    role = u.get("role", "user")
+    return LoginOk(
+        username=u["email"],
+        role=role,
+        permissions=u.get("permissions", []) or [],
+        position=u.get("position", ""),
+        menu_keys=list(MENU_KEYS) if role == "admin" else u["menu_keys"],
+    )
 
 
 @router.post("/login", response_model=LoginOk)
@@ -94,7 +107,7 @@ def login(body: LoginBody, response: Response, request: Request) -> LoginOk:
     if account == settings.admin_user and verify_password(body.password, effective_hash):
         _login_ok(key)
         _set_cookie(response, issue_session(ADMIN_ID, "admin"))
-        return LoginOk(username=settings.admin_user, role="admin")
+        return _login_info({"email": settings.admin_user, "role": "admin"})
 
     # Registered-user path (email + password, must be active).
     try:
@@ -104,12 +117,7 @@ def login(body: LoginBody, response: Response, request: Request) -> LoginOk:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
     _login_ok(key)
     _set_cookie(response, issue_session(u["id"], u.get("role", "user")))
-    return LoginOk(
-        username=u["email"],
-        role=u.get("role", "user"),
-        permissions=u.get("permissions", []) or [],
-        position=u.get("position", ""),
-    )
+    return _login_info(u)
 
 
 class RegisterBody(BaseModel):
@@ -138,12 +146,7 @@ def logout(response: Response) -> dict:
 
 @router.get("/me", response_model=LoginOk)
 def me(cu: dict = Depends(require_user_info)) -> LoginOk:
-    return LoginOk(
-        username=cu["email"],
-        role=cu.get("role", "user"),
-        permissions=cu.get("permissions", []) or [],
-        position=cu.get("position", ""),
-    )
+    return _login_info(cu)
 
 
 class ChangePasswordBody(BaseModel):
@@ -174,6 +177,19 @@ def verify(_user: str = Depends(require_user)) -> None:
 @router.get("/admin/users")
 def admin_list_users(_user: str = Depends(require_admin)) -> List[dict]:
     return users_service.list_users()
+
+
+class MenusBody(BaseModel):
+    menu_keys: List[str]
+
+
+@router.post("/admin/users/{uid}/menus")
+def admin_set_menus(uid: int, body: MenusBody, _user: str = Depends(require_admin)) -> dict:
+    try:
+        keys = users_service.set_menu_keys(uid, body.menu_keys)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    return {"ok": True, "menu_keys": keys}
 
 
 class StatusBody(BaseModel):
@@ -214,7 +230,8 @@ def admin_delete_user(uid: int, _user: str = Depends(require_admin)) -> dict:
 def admin_permissions_catalog(_user: str = Depends(require_admin)) -> dict:
     """Grantable modules + position presets — the source of truth for the UI."""
     from app.core import permissions as perm
-    return {"modules": perm.MODULE_CATALOG, "positions": perm.POSITION_PRESETS}
+    return {"modules": perm.MODULE_CATALOG, "positions": perm.POSITION_PRESETS,
+            "default_menu_keys": list(DEFAULT_MENU_KEYS)}
 
 
 class PermissionsBody(BaseModel):
