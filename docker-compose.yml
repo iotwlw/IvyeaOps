@@ -1,17 +1,21 @@
+name: samz
+
 services:
   app:
     build: .
-    container_name: vamz
+    container_name: samz
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:80"
     volumes:
-      - ivyea-ops-data:/app/data
+      - samz-data:/app/data
     env_file:
       - .env
     environment:
       - IVYEA_OPS_DATA_DIR=/app/data
 
 volumes:
-  ivyea-ops-data:
-    driver: local
+  samz-data:
+    # 迁移时填入原数据卷全名并设置 SAMZ_DATA_EXTERNAL=true，避免挂载空卷。
+    name: ${SAMZ_DATA_VOLUME:-samz-data}
+    external: ${SAMZ_DATA_EXTERNAL:-false}

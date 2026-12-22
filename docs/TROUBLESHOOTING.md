@@ -23,15 +23,15 @@
 **`git clone github.com` 很慢或失败**
 推荐 gh 代理（零登录，Windows 也不弹凭据框）：
 ```bash
-git clone --branch VAmz https://gh-proxy.com/https://github.com/iotwlw/IvyeaOps.git VAmz
+git clone --branch Samz https://gh-proxy.com/https://github.com/iotwlw/IvyeaOps.git Samz
 ```
 
-**下载后找不到 VAmz 分支**
+**下载后找不到 Samz 分支**
 
-确认远端是 `iotwlw/IvyeaOps`。可直接从 [VAmz 分支](https://github.com/iotwlw/IvyeaOps/tree/VAmz) 下载源码。
+确认远端是 `iotwlw/IvyeaOps`。可直接从 [Samz 分支](https://github.com/iotwlw/IvyeaOps/tree/Samz) 下载源码。
 
 **`git pull` 报 `not a git repository`**
-你是下载的 ZIP（解压成 `IvyeaOps-VAmz/`），不带 `.git`，所以用不了 git 命令。要么重新下载 ZIP 覆盖，要么改用上面的 `git clone`（以后 `git pull` 一条命令更新）。
+你是下载的 ZIP（解压成 `IvyeaOps-Samz/`），不带 `.git`，所以用不了 git 命令。要么重新下载 ZIP 覆盖，要么改用上面的 `git clone`（以后 `git pull` 一条命令更新）。
 
 ---
 
@@ -81,7 +81,7 @@ git clone --branch VAmz https://gh-proxy.com/https://github.com/iotwlw/IvyeaOps.
 
 **解决**：用最新版脚本即可（`install.ps1` 已带 UTF-8 BOM、两个 `.bat` 已改纯 ASCII）。你若是旧 ZIP，重新拉一份最新代码再装：
 ```powershell
-git clone --branch VAmz https://gh-proxy.com/https://github.com/iotwlw/IvyeaOps.git VAmz
+git clone --branch Samz https://gh-proxy.com/https://github.com/iotwlw/IvyeaOps.git Samz
 ```
 
 ---
@@ -157,7 +157,7 @@ npm run build
 **Listing 生成提示词 / 文案「Network Error」**
 长 AI 请求被提前掐断。最新版已把前端超时拉到 15 分钟、nginx 对应接口放宽到 900s，慢的 hermes 也能跑完。仍失败时：
 - 到「系统配置 → AI 模型」点「检查」，确认主脑连得上（推荐 **DeepSeek**：快、便宜、国内直连）。
-- 看后端日志定位：`journalctl -u ivyea-ops -n 50`（systemd）或服务窗口输出。
+- 看后端日志定位：`journalctl -u samz -n 50`（systemd）或服务窗口输出。
 
 **图片分析失败 / 说没有视觉能力**
 看图需要一个支持图片输入的模型：主脑自己能看图就用主脑，不能就到「系统配置 → 更多设置 → 看图模型」配一个（硅基流动的 Qwen3-VL 有免费档）。只生图的平台不能拿来看图。
@@ -171,7 +171,7 @@ npm run build
 
 默认只监听 `127.0.0.1`，**别的设备访问不到**。想让**同一 Wi‑Fi / 路由器**下的其他电脑、手机也能用同一台已装好的服务：
 
-- **一键**：双击 **「启动 VAmz (局域网共享).bat」**。它会自动：
+- **一键**：双击 **「启动 Samz (局域网共享).bat」**。它会自动：
   1. 探测本机局域网 IP；
   2. 把服务绑到 `0.0.0.0`（所有网卡）；
   3. 把该 IP 加进 CSRF 白名单（**否则别的设备会登录 403**）；

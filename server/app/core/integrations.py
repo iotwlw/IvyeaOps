@@ -6,7 +6,7 @@ Each helper follows the same precedence:
     3. shutil.which / PATH lookup (for binaries)
     4. None (caller decides whether the feature is available)
 
-Nothing here is required for VAmz itself to function. These hooks
+Nothing here is required for Samz itself to function. These hooks
 exist so the monitor / agent-hub / chat surfaces can light up against
 the user's Hermes / Codex / Kiro / Claude / Bun installs without
 hard-coding paths.
@@ -35,7 +35,9 @@ def _bin_lookup(setting_key: str, name: str) -> Optional[str]:
         if p.is_file():
             return str(p)
     found = shutil.which(name)
-    return found or None
+    if found:
+        return found
+    return shutil.which(name, path=str(_node_dir()))
 
 
 # --- Binaries --------------------------------------------------------------
@@ -96,6 +98,11 @@ def dsh_sessions_dir() -> Optional[Path]:
 
 # --- PATH augmentations ----------------------------------------------------
 
+def _node_dir() -> Path:
+    """与 scripts/install-components.ps1 的用户级 Node 安装目录一致。"""
+    return Path.home() / ".samz" / "node"
+
+
 def extra_path_dirs() -> list[str]:
     """Directories that should be prepended to PATH when spawning
     subprocess children (because systemd's default PATH is minimal).
@@ -106,6 +113,9 @@ def extra_path_dirs() -> list[str]:
         val = (_hs.get(key) or "").strip()
         if val and Path(val).is_dir():
             dirs.append(val)
+    node = _node_dir()
+    if node.is_dir():
+        dirs.append(str(node))
     return dirs
 
 

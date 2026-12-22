@@ -37,7 +37,7 @@ def _backend(agent_id: str) -> AgentBackend:
 def server_for(backend: AgentBackend) -> SharedServer:
     """给这一家签（或取回）它自己的令牌，组成接入点。"""
     return SharedServer(name=endpoint.SERVER_NAME, url=endpoint.local_url(),
-                        token=endpoint.token_for(backend.id, backend.label))
+                        token=endpoint.token_for(backend.id, backend.label), legacy_name=endpoint.LEGACY_SERVER_NAME)
 
 
 def _skills(backend: AgentBackend) -> list[SkillMount]:

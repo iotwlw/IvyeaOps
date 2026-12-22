@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from .datasources import tool_name_hint
 
-_SHARED = ("你接入了 VAmz 共享层（ivyea-ops 这组 MCP 工具）：开始前用 ivyea_memory_search 查一下用户的相关偏好和"
-           "以前的结论；政策/规则类问题先查 ivyea_knowledge_search；做专业的事先看 ivyea_skills_list 有没有现成技能；"
-           "用户明确要你记住的事用 ivyea_memory_save 记下。这份记忆和知识库所有智能体共用。")
+_SHARED = ("你接入了 Samz 共享层（samz 这组 MCP 工具）：开始前用 samz_memory_search 查一下用户的相关偏好和"
+           "以前的结论；政策/规则类问题先查 samz_knowledge_search；做专业的事先看 samz_skills_list 有没有现成技能；"
+           "用户明确要你记住的事用 samz_memory_save 记下。这份记忆和知识库所有智能体共用。")
 
 
 def for_external(system: str, *, skill: str = "") -> str:
@@ -18,7 +18,7 @@ def for_external(system: str, *, skill: str = "") -> str:
         hint = tool_name_hint()
     except Exception:  # noqa: BLE001 —— 说明拼不出来也不能挡任务
         hint = ""
-    skill_line = (f"这次任务有现成的技能 {skill}：开始前先用 ivyea_skill_read 读它，按它的流程和输出格式做。"
+    skill_line = (f"这次任务有现成的技能 {skill}：开始前先用 samz_skill_read 读它，按它的流程和输出格式做。"
                   if skill and _shared_skill_exists(skill) else "")
     parts = [p for p in (system.strip(), _SHARED, skill_line, hint) if p]
     return "\n\n".join(parts)

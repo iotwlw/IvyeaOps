@@ -3,7 +3,7 @@
  *  在这个文件出现之前，同一份主题清单**手抄了三份**：
  *    · `styles/workbench.css`      16 个 `[data-theme=x]` 变量块（真正生效的那份）
  *    · `layouts/MainLayout.tsx`    THEMES + LABELS + ICONS + NAMES + ACCENTS 五张表
- *    · `agents/utils/ivyeaOpsTheme.ts`  RAW：16 套调色板的 hex 副本，给 agents 子树用
+ *    · `agents/utils/samzTheme.ts`  RAW：16 套调色板的 hex 副本，给 agents 子树用
  *
  *  三份必然漂，而且已经漂了：deep-space / smoke-gold / catppuccin / hermes
  *  这四套的强调色，CSS 里和 TS 里是两个值（hermes 甚至一个是橙 #e8a84a、
@@ -41,7 +41,7 @@ export type ThemeDef = {
    */
   family?: ThemeFamily;
   /**
-   * Logo 怎么配色（2026-12-10）。Logo 是一张绿色渐变的图（public/ivyea-logo.png），放在蓝 / 紫 / 橙 / 红 / 金
+   * Logo 怎么配色（2026-12-10）。Logo 是一张绿色渐变的图（public/samz-logo.png），放在蓝 / 紫 / 橙 / 红 / 金
    * 这些主题和朱墨里很跳。不给 = brand（原图）。
    *   · brand  原图，品牌绿 —— 本身就是绿色系的主题
    *   · accent 按 Logo 的形状用这套主题的强调色（--acc）重新上色

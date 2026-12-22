@@ -93,7 +93,7 @@ i18n
       },
     },
 
-    // Default language — zh-CN for VAmz integration
+    // Default language — zh-CN for Samz integration
     lng: getSavedLanguage(),
 
     // Fallback language when a translation is missing

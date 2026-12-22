@@ -784,8 +784,8 @@ def has_text_provider() -> bool:
 
 
 _NATIVE_SYSTEM = (
-    "你正在作为 VAmz 的{role}。"
-    "先列出可用的数据工具（IvyeaAgent 用 mcp_list_tools；其它智能体看 ivyea-ops 这组 MCP 工具），"
+    "你正在作为 Samz 的{role}。"
+    "先列出可用的数据工具（IvyeaAgent 用 mcp_list_tools；其它智能体看 samz 这组 MCP 工具），"
     "调用它们抓真实数据，然后基于真实数据写{deliv}。抓不到数据时必须直说“未取到数据源数据”，不要编造数字。"
     "把【完整{deliv}正文】作为你最后一条消息一次性完整输出——不要在正文之后再追加"
     "“已输出完毕/已交付”之类的收尾轮次，也不要说“{deliv}在上方”。"
@@ -939,7 +939,7 @@ async def synthesize_native(
 ) -> AsyncGenerator[tuple[str, str], None]:
     """带工具取数路径：不预取数据，让全局智能体自己调数据源工具取数、写报告。
 
-    IvyeaAgent 用它自己挂的数据源 MCP；别家经 ops 共享层的 ``ivyea_datasource_call`` 直通
+    IvyeaAgent 用它自己挂的数据源 MCP；别家经 ops 共享层的 ``samz_datasource_call`` 直通
     （密钥不出 ops）。yield (智能体 id, 正文)；失败 yield ('error', 原因)，调用方可退回
     「ops 先取数、再交给智能体写」的 ``synthesize()``。
 

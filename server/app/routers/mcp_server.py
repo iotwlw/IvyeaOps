@@ -1,4 +1,4 @@
-"""对外 MCP 服务：把 VAmz 的亚马逊能力开放给别的 Agent。
+"""对外 MCP 服务：把 Samz 的亚马逊能力开放给别的 Agent。
 
 对标贝狸的 Amazon Seller MCP，**但方向是反的**：贝狸发的令牌指向贝狸的云，用户
 要用就得把店铺授权交出去；我们发的令牌指向**用户自己的机器** —— Claude Desktop、
@@ -21,17 +21,17 @@ from collections import deque
 from threading import Lock
 from typing import Any, Deque, Dict, Optional
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from app.services import mcp_tokens
-from app.services.shared_layer import tools as shared_tools
+from app.services.shared_layer import endpoint, tools as shared_tools
 
 logger = logging.getLogger("ivyea.routers.mcp_server")
 router = APIRouter()
 
 PROTOCOL_VERSION = "2025-06-18"
-SERVER_INFO = {"name": "VAmz", "version": "1"}
+SERVER_INFO = {"name": endpoint.SERVER_NAME, "title": "Samz", "version": "1"}
 
 # 每令牌每分钟的调用上限。挡的不是攻击（令牌泄漏了限速也救不了），是**失控的
 # Agent 循环** —— 对面一个写坏的 while 循环能把这台自托管机器的 CPU 和上游
@@ -81,7 +81,7 @@ class RpcBody(BaseModel):
 @router.post("")
 @router.post("/")
 async def rpc(body: RpcBody, request: Request,
-              authorization: Optional[str] = Header(None)) -> dict:
+              authorization: Optional[str] = Header(None)) -> Any:
     """MCP JSON-RPC 入口。"""
     method = body.method
     params = body.params or {}
@@ -98,6 +98,9 @@ async def rpc(body: RpcBody, request: Request,
 
     if method.startswith("notifications/"):
         _auth(request, authorization)
+        # Streamable HTTP 通知没有请求 id，Codex 等客户端要求 202 空响应。
+        if "id" not in body.model_fields_set:
+            return Response(status_code=202)
         return {"jsonrpc": "2.0", "id": body.id, "result": {}}
 
     if method == "tools/list":
@@ -111,14 +114,14 @@ async def rpc(body: RpcBody, request: Request,
 
     if method == "tools/call":
         name = str(params.get("name") or "")
-        spec = shared_tools.TOOLS.get(name)
+        spec = shared_tools.resolve(name)
         if not spec:
             raise HTTPException(404, f"未知工具：{name}")
         # 按工具**各自声明的 scope** 校验，而不是入口处一刀切。
         row = _auth(request, authorization, need=spec.scope)
         from app.core import audit
-        audit.record("mcp", "tools/call", target=name, actor_name=str(row.get("name") or ""))
+        audit.record("mcp", "tools/call", target=spec.name, actor_name=str(row.get("name") or ""))
         return {"jsonrpc": "2.0", "id": body.id,
-                "result": await shared_tools.call(name, params.get("arguments") or {})}
+                "result": await shared_tools.call(spec.name, params.get("arguments") or {})}
 
     raise HTTPException(400, f"不支持的方法：{method}")

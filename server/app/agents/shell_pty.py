@@ -193,8 +193,10 @@ def _win_proc_env() -> dict:
     env = {str(k): str(v) for k, v in os.environ.items()}
     env.setdefault("TERM", "xterm-256color")
     from pathlib import Path as _P
+    from app.core import integrations
     home = _P(os.path.expanduser("~"))
     extra = [
+        *integrations.extra_path_dirs(),
         str(home / ".bun" / "bin"),
         str(home / ".hermes" / "bin"),
         str(home / ".hermes" / "node"),
@@ -277,7 +279,7 @@ async def _spawn_windows(key: str, command: str, cwd: str, cols: int, rows: int)
         import winpty  # pywinpty; only installed/bundled on Windows
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(
-            "Windows 终端组件 (pywinpty) 未能加载，请更新 VAmz 到含该组件的版本。") from e
+            "Windows 终端组件 (pywinpty) 未能加载，请更新 Samz 到含该组件的版本。") from e
     env = _win_proc_env()
     cmd = (command or "").strip()
     comspec = os.environ.get("COMSPEC") or "cmd.exe"

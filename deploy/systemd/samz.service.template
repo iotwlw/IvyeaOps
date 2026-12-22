@@ -1,5 +1,5 @@
 [Unit]
-Description=VAmz (Amazon operations hub)
+Description=Samz (Amazon operations hub)
 After=network.target
 
 [Service]

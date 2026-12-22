@@ -76,7 +76,7 @@ AUDIT_LOG_FILE: Path = STUDIO_ROOT / "audit.log"
 # Source layout: server/app/core/skill_paths.py → parents[3] = repo root.
 # Frozen exe (Windows x64 / PyInstaller --onefile): __file__ lives inside the
 # temp _MEIPASS extraction dir, so parents[3] is wrong — the skills are shipped
-# next to VAmzServer.exe instead. Resolve relative to the exe when frozen.
+# next to SamzServer.exe instead. Resolve relative to the exe when frozen.
 def _bundled_skills_root() -> Path:
     # 可用 IVYEA_OPS_BUNDLED_SKILLS 指向别处：打包方想换一套自带技能时用得上，
     # 测试则指向一个空目录，让"播种"变成 no-op —— 否则每个用 tmp 目录当

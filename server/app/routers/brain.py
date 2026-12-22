@@ -1,4 +1,4 @@
-"""GBrain web API for the VAmz knowledge base UI."""
+"""GBrain web API for the Samz knowledge base UI."""
 from __future__ import annotations
 
 from typing import Any

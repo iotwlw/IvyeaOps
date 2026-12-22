@@ -141,7 +141,7 @@ class HermesBackend:
     async def generate(self, req: TextRequest) -> AsyncIterator[str]:
         from .context import with_knowledge
         prompt = _with_system(req.system or "你是文本生成引擎，直接输出成品。", await with_knowledge(req))
-        with tempfile.TemporaryDirectory(prefix="ivyea-hermes-") as cwd:
+        with tempfile.TemporaryDirectory(prefix="samz-hermes-") as cwd:
             yield await self._run(prompt, cwd=cwd, timeout=req.timeout, extra=[])
 
     async def see(self, req: VisionRequest, observed: Optional[dict] = None) -> AsyncIterator[str]:
@@ -153,7 +153,7 @@ class HermesBackend:
         if not state.get("connected"):
             raise AgentError("hermes", f"Hermes 还没接上 ops 共享层，取不到数据：{state.get('error') or ''}",
                              kind="unavailable")
-        own = None if req.cwd else tempfile.TemporaryDirectory(prefix="ivyea-hermes-task-")
+        own = None if req.cwd else tempfile.TemporaryDirectory(prefix="samz-hermes-task-")
         cwd = req.cwd or own.name  # type: ignore[union-attr]
         try:
             text = await self._run(_with_system(ops_port.guide(req.system, skill=req.skill), req.prompt), cwd=cwd,

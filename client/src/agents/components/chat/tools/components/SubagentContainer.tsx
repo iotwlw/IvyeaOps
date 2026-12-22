@@ -1,3 +1,4 @@
+import { displayToolName } from '../../../../../lib/stepLabels';
 import React from 'react';
 import type { SubagentChildTool } from '../../types/types';
 import { CollapsibleSection } from './CollapsibleSection';
@@ -76,7 +77,7 @@ export const SubagentContainer: React.FC<SubagentContainerProps> = ({
           <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             <span className="h-1.5 w-1.5 flex-shrink-0 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
             <span className="text-muted-foreground/60">Currently:</span>
-            <span className="font-medium text-foreground">{currentTool.toolName}</span>
+            <span className="font-medium text-foreground">{displayToolName(currentTool.toolName)}</span>
             {getCompactToolDisplay(currentTool.toolName, currentTool.toolInput) && (
               <>
                 <span className="text-muted-foreground/40">/</span>
@@ -117,7 +118,7 @@ export const SubagentContainer: React.FC<SubagentContainerProps> = ({
                 {childTools.map((child, index) => (
                   <div key={child.toolId} className="flex items-center gap-1.5 text-[length:var(--fs-11)] text-muted-foreground">
                     <span className="w-4 flex-shrink-0 text-right text-muted-foreground/60">{index + 1}.</span>
-                    <span className="font-medium text-foreground">{child.toolName}</span>
+                    <span className="font-medium text-foreground">{displayToolName(child.toolName)}</span>
                     {getCompactToolDisplay(child.toolName, child.toolInput) && (
                       <span className="truncate font-mono text-muted-foreground/70">
                         {getCompactToolDisplay(child.toolName, child.toolInput)}

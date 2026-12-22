@@ -196,8 +196,8 @@ export default function IvyeaAgentDock() {
         ref={registerFabElement}
         {...fabDrag}
         onClick={onFabClick}
-        title="VAmz 助手"
-        aria-label="VAmz 助手"
+        title="Samz 助手"
+        aria-label="Samz 助手"
       >
         <BrandLogo className="ivyea-agent-fab-logo" />
         {/* 状态点只在异常时出现：在线是常态，常驻一个绿点只是噪音 */}
@@ -212,7 +212,7 @@ export default function IvyeaAgentDock() {
       {mounted && (
         <section
           className={"ivyea-agent-panel" + (wide ? " is-wide" : "")}
-          aria-label="VAmz 助手"
+          aria-label="Samz 助手"
           aria-hidden={!open}
           style={open ? undefined : { display: "none" }}
         >
@@ -221,7 +221,7 @@ export default function IvyeaAgentDock() {
             <div className="ivyea-agent-brand">
               <BrandLogo className="ivyea-agent-logo" />
               <div className="ivyea-agent-brand-tx">
-                <div className="ivyea-agent-title">VAmz</div>
+                <div className="ivyea-agent-title">Samz</div>
                 <div className={"ivyea-agent-sub " + statusTone}>
                   <i className="ivyea-agent-sub-dot" />
                   <span>{online ? currentModel : loadingStatus ? "正在连接…" : "未连接"}</span>

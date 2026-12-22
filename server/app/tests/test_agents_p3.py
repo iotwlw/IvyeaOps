@@ -153,7 +153,7 @@ def test_create_folder_refuses_system_dirs(ctx):
         parent = os.environ.get("SystemRoot", r"C:\Windows")
     else:
         parent = "/etc"                     # macOS 上解析成 /private/etc，同样要拦
-    target = os.path.join(parent, "ivyea-ops-should-not-exist")
+    target = os.path.join(parent, "samz-should-not-exist")
     r = c.post("/api/agents/create-folder", json={"path": target}, headers=_HDR)
     assert r.status_code == 400 and "system directory" in r.text
     assert not os.path.exists(target)
@@ -166,12 +166,22 @@ def test_workspace_root_in_blocklist_still_allows_subpaths(monkeypatch):
     real system dirs) stay rejected. Before the fix every /root/* path was a 400
     ("Cannot create workspace in system directory: /root") and no agent project
     could be created on a root install."""
-    _set_both(monkeypatch, "WORKSPACES_ROOT", "/root")
-    assert psvc._validate_workspace_path("/root/my-project") == "/root/my-project"
-    assert psvc._validate_workspace_path("/root/agents/demo") == "/root/agents/demo"
+    # Windows 的绝对路径含盘符。将同一组受限路径映射到当前盘，仍校验根目录例外。
+    def absolute(path):
+        return Path(path).absolute().as_posix()
+
+    root = absolute("/root")
+    if Path(root).drive:
+        monkeypatch.setattr(psvc, "_FORBIDDEN", tuple(map(absolute, ("/root", "/etc", "/tmp"))))
+    _set_both(monkeypatch, "WORKSPACES_ROOT", root)
+    for child in ("my-project", "agents/demo"):
+        path = f"{root}/{child}"
+        assert psvc._validate_workspace_path(path) == path
 
     # 系统关键目录仍然拒（工作区根自身及其子树除外，那正是上面两条要保住的）。
-    for bad in ("/etc/passwd", "/tmp/x", "/"):
+    import os
+    system_root = os.environ.get("SystemRoot", r"C:\Windows") if Path(root).drive else "/"
+    for bad in ("/etc/passwd", "/tmp/x", system_root):
         with pytest.raises(Exception):
             psvc._validate_workspace_path(bad)
 
@@ -183,7 +193,7 @@ def test_workspace_root_in_blocklist_still_allows_subpaths(monkeypatch):
     from app.agents import actor as actor_ctx
     token = actor_ctx._actor_is_admin.set(True)
     try:
-        assert psvc._validate_workspace_path("/home/other/p") == "/home/other/p"
+        assert psvc._validate_workspace_path("/home/other/p") == absolute("/home/other/p")
     finally:
         actor_ctx._actor_is_admin.reset(token)
 

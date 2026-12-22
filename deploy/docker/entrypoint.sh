@@ -2,7 +2,7 @@
 set -e
 
 echo "====================================="
-echo "  VAmz - starting"
+echo "  Samz - starting"
 echo "====================================="
 
 mkdir -p /app/data

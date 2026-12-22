@@ -1,4 +1,4 @@
-﻿# VAmz hidden Windows launcher.
+﻿# Samz hidden Windows launcher.
 # Starts the FastAPI backend in the background, writes logs/PID, then opens the browser.
 
 Set-StrictMode -Version Latest
@@ -8,14 +8,14 @@ $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $ServerDir = Join-Path $RepoRoot "server"
 $DataDir = Join-Path $RepoRoot "data"
 $LogsDir = Join-Path $RepoRoot "logs"
-$PidFile = Join-Path $DataDir "ivyeaops.pid"
-$OutLog = Join-Path $LogsDir "vamz.out.log"
-$ErrLog = Join-Path $LogsDir "vamz.err.log"
-$ServerExe = Join-Path $RepoRoot "VAmzServer.exe"
+$PidFile = Join-Path $DataDir "samz.pid"
+$OutLog = Join-Path $LogsDir "samz.out.log"
+$ErrLog = Join-Path $LogsDir "samz.err.log"
+$ServerExe = Join-Path $RepoRoot "SamzServer.exe"
 $VenvPy = Join-Path $ServerDir ".venv\Scripts\python.exe"
 $Url = "http://127.0.0.1:8001"
 
-function Test-VAmzRunning {
+function Test-SamzRunning {
     try {
         $r = Invoke-WebRequest "$Url/api/health" -TimeoutSec 2 -UseBasicParsing
         return ($r.StatusCode -eq 200)
@@ -24,15 +24,15 @@ function Test-VAmzRunning {
     }
 }
 
-function Open-VAmz {
+function Open-Samz {
     Start-Process $Url | Out-Null
 }
 
 if (-not (Test-Path $ServerExe) -and -not (Test-Path $VenvPy)) {
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.MessageBox]::Show(
-        "VAmz 尚未安装完成。请先双击『安装 VAmz.bat』，或下载 Windows x64 免 Python 版。",
-        "VAmz",
+        "Samz 尚未安装完成。请先双击『安装 Samz.bat』，或下载 Windows x64 免 Python 版。",
+        "Samz",
         [System.Windows.Forms.MessageBoxButtons]::OK,
         [System.Windows.Forms.MessageBoxIcon]::Error
     ) | Out-Null
@@ -41,8 +41,8 @@ if (-not (Test-Path $ServerExe) -and -not (Test-Path $VenvPy)) {
 
 New-Item -ItemType Directory -Force -Path $DataDir, $LogsDir | Out-Null
 
-if (Test-VAmzRunning) {
-    Open-VAmz
+if (Test-SamzRunning) {
+    Open-Samz
     exit 0
 }
 
@@ -99,8 +99,8 @@ Set-Content -Path $PidFile -Value $proc.Id -Encoding ascii
 # Wait briefly for startup; open the browser as soon as health is ready.
 for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Milliseconds 500
-    if (Test-VAmzRunning) {
-        Open-VAmz
+    if (Test-SamzRunning) {
+        Open-Samz
         exit 0
     }
     if ($proc.HasExited) { break }
@@ -109,14 +109,14 @@ for ($i = 0; $i -lt 20; $i++) {
 # If health did not answer yet but the process is still alive, open the page anyway;
 # the browser will load once uvicorn finishes booting.
 if (-not $proc.HasExited) {
-    Open-VAmz
+    Open-Samz
     exit 0
 }
 
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.MessageBox]::Show(
-    "VAmz 启动失败，请查看 logs\vamz.err.log。",
-    "VAmz",
+    "Samz 启动失败，请查看 logs\samz.err.log。",
+    "Samz",
     [System.Windows.Forms.MessageBoxButtons]::OK,
     [System.Windows.Forms.MessageBoxIcon]::Error
 ) | Out-Null

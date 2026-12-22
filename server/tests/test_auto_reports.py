@@ -363,6 +363,14 @@ def test_untouched_old_task_uses_engine_and_edited_one_keeps_its_prompt(name):
     assert auto.engine_for({"name": "别的", "prompt": prompt}) == ""
 
 
+@pytest.mark.parametrize("brand", ["Samz", "VAmz", "IvyeaOps"])
+def test_builtin_steps_keep_their_engine_after_rename(brand):
+    step = steps.STEP_BY_ID["category_scan"]["template"]
+    prompt = step["prompt"].replace("Samz", brand)
+    assert auto.engine_for({"name": step["name"], "prompt": prompt}) == "category_scan"
+    assert auto.engine_for({"name": step["name"], "prompt": prompt + "只看英国站"}) == ""
+
+
 def test_run_engine_saves_report_progress_and_survives_crash(monkeypatch):
     seen = {}
 

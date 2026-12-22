@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from app.core.security import require_admin
 from app.services import mcp_tokens as svc
+from app.services.shared_layer.endpoint import SERVER_NAME
 
 logger = logging.getLogger("ivyea.routers.mcp_tokens")
 router = APIRouter(dependencies=[Depends(require_admin)])
@@ -56,7 +57,7 @@ def client_config(request: Request, token: str = "") -> Dict[str, Any]:
     # 自己那份能不能照抄。哪天格式分叉了，改这里就行。
     block = {
         "mcpServers": {
-            "ivyea-ops": {
+            SERVER_NAME: {
                 "type": "http",
                 "url": endpoint,
                 "headers": {"Authorization": f"Bearer {shown}"},

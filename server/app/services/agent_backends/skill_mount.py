@@ -3,7 +3,7 @@
 纯文件操作，不认识 Skill 中心：要挂哪些由调用方（共享层）算好传进来。哪个目录由适配器决定。
 
 - 只建我们自己的链接；同名的已有目录（用户自己的技能）、指向别处的同名链接一律不碰；
-- 挂过哪些记在目标目录的 ``.ivyea-ops-mounted`` 里，断开时只删这些；
+- 挂过哪些记在目标目录的 ``.samz-mounted`` 里，断开时只删这些；
 - Windows 没开开发者模式时建不了软链接：跳过并记下，技能照样能经共享层的 MCP 读到。
 """
 from __future__ import annotations
@@ -15,7 +15,8 @@ from .protocol import SkillMount
 
 logger = logging.getLogger("ivyea.services.agent_backends.skill_mount")
 
-MARK = ".ivyea-ops-mounted"
+MARK = ".samz-mounted"
+_LEGACY_MARK = ".ivyea-ops-mounted"
 
 
 def mount(target: Path, skills: list[SkillMount]) -> dict:
@@ -42,15 +43,15 @@ def mount(target: Path, skills: list[SkillMount]) -> dict:
 
 
 def unmount(target: Path) -> list[str]:
-    mark = target / MARK
-    if not mark.is_file():
-        return []
     removed: list[str] = []
-    for raw in mark.read_text(encoding="utf-8").splitlines():
-        name = raw.strip()
-        link = target / name
-        if name and link.is_symlink():
-            link.unlink()
-            removed.append(name)
-    mark.unlink()
+    for mark in (target / MARK, target / _LEGACY_MARK):
+        if not mark.is_file():
+            continue
+        for raw in mark.read_text(encoding="utf-8").splitlines():
+            name = raw.strip()
+            link = target / name
+            if name and link.parent == target and link.is_symlink():
+                link.unlink()
+                removed.append(name)
+        mark.unlink()
     return removed

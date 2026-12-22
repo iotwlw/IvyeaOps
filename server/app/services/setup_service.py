@@ -157,7 +157,7 @@ def _ivyea_install_shell(root: Path) -> str:
 def _windows_update_supported(root: Path) -> bool:
     return (
         sys.platform.startswith("win")
-        and (root / "VAmzServer.exe").is_file()
+        and (root / "SamzServer.exe").is_file()
         and (root / "scripts" / "windows-action-gui.ps1").is_file()
     )
 
@@ -173,12 +173,12 @@ _UPDATE_LOCK = threading.Lock()
 _UPDATE_STATE: dict = {"phase": "idle", "percent": 0, "downloaded": 0, "total": 0,
                        "error": "", "zip_path": "", "target": ""}
 _UPDATE_ZIP_URL = ("https://github.com/iotwlw/IvyeaOps/releases/latest/download/"
-                   "VAmz-Windows-x64.zip")
+                   "Samz-Windows-x64.zip")
 
 
 def _update_download_worker(url: str, dest: Path) -> None:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "VAmz-updater"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Samz-updater"})
         with urllib.request.urlopen(req, timeout=30) as resp:
             total = int(resp.headers.get("Content-Length") or 0)
             _UPDATE_STATE.update(total=total)
@@ -209,8 +209,8 @@ def _update_download_worker(url: str, dest: Path) -> None:
                 bad = zf.testzip()
                 if bad is not None:
                     raise RuntimeError(f"安装包损坏（{bad} 校验失败），请重试更新")
-                if not any(n.endswith("VAmzServer.exe") for n in zf.namelist()):
-                    raise RuntimeError("安装包内未找到 VAmzServer.exe，下载可能损坏")
+                if not any(n.endswith("SamzServer.exe") for n in zf.namelist()):
+                    raise RuntimeError("安装包内未找到 SamzServer.exe，下载可能损坏")
         except zipfile.BadZipFile:
             raise RuntimeError("下载的文件不是有效的 zip 安装包，请重试更新")
         _UPDATE_STATE.update(phase="downloaded", percent=100, zip_path=str(dest))
@@ -242,7 +242,7 @@ async def _component_install_stream(component: str) -> AsyncGenerator[str, None]
             yield "__ERROR__"
             return
         if not ps:
-            yield "ERROR: PowerShell not found. Please start VAmz from a normal Windows environment."
+            yield "ERROR: PowerShell not found. Please start Samz from a normal Windows environment."
             yield "__ERROR__"
             return
         cmd = [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Component", component]
@@ -413,7 +413,7 @@ def update_info():
             _LATEST_RELEASE_API,
             headers={
                 "Accept": "application/vnd.github+json",
-                "User-Agent": "VAmz-update-check",
+                "User-Agent": "Samz-update-check",
             },
         )
         with urllib.request.urlopen(req, timeout=4) as resp:
@@ -506,16 +506,16 @@ def update_download():
         try:
             req = urllib.request.Request(_LATEST_RELEASE_API,
                                          headers={"Accept": "application/vnd.github+json",
-                                                  "User-Agent": "VAmz-updater"})
+                                                  "User-Agent": "Samz-updater"})
             with urllib.request.urlopen(req, timeout=6) as resp:
                 target = str(json.loads(resp.read().decode("utf-8", "replace")).get("tag_name") or "")
         except Exception:  # noqa: BLE001 — tag is cosmetic; download still proceeds
             logger.debug("urllib.request.Request 失败（旁路，已忽略）", exc_info=True)
-        dest = Path(tempfile.gettempdir()) / "VAmz-update.zip"
+        dest = Path(tempfile.gettempdir()) / "Samz-update.zip"
         _UPDATE_STATE.update(phase="downloading", percent=0, downloaded=0, total=0,
                              error="", zip_path="", target=target)
         threading.Thread(target=_update_download_worker, args=(_UPDATE_ZIP_URL, dest),
-                         daemon=True, name="ivyea-update-download").start()
+                         daemon=True, name="samz-update-download").start()
     return {"ok": True, "target": target}
 
 
@@ -527,7 +527,7 @@ def update_install():
     if not _windows_update_supported(root):
         raise ServiceError(400, "应用内更新仅支持 Windows x64 免 Python 包。")
     # Guard against a double-install: two concurrent updaters race on
-    # VAmzServer.exe — the 2nd hits a sharing violation (robocopy exit 11) and
+    # SamzServer.exe — the 2nd hits a sharing violation (robocopy exit 11) and
     # reports a scary failure even though the 1st succeeded. Atomically flip to
     # "installing" so a second call is a no-op.
     with _UPDATE_LOCK:
@@ -567,7 +567,7 @@ def update_install():
         if sys.platform == "win32":
             # `start "<title>" /min <cmd>` — cmd's start launches powershell as an
             # independent process in its own (minimized) window, then cmd exits.
-            subprocess.Popen(f'start "VAmz 更新" /min {inner}', cwd=str(root), shell=True)
+            subprocess.Popen(f'start "Samz 更新" /min {inner}', cwd=str(root), shell=True)
         else:
             subprocess.Popen([ps, "-File", str(script), "-ZipPath", _UPDATE_STATE["zip_path"]],
                              cwd=str(root))

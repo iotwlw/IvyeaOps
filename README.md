@@ -1,4 +1,4 @@
-# VAmz · 自托管亚马逊运营工作台
+# Samz · 自托管亚马逊运营工作台
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/iotwlw/IvyeaOps?label=release)](https://github.com/iotwlw/IvyeaOps/releases/latest)
@@ -90,29 +90,29 @@
 
 ## 快速开始
 
-本分支为 VAmz，基于 [IvyeaOps](https://github.com/Hector-xue/IvyeaOps) 开发。仓库默认分支与本分支独立。首次安装优先使用分支源码。
+本分支为 Samz，基于 [IvyeaOps](https://github.com/Hector-xue/IvyeaOps) 开发。仓库默认分支与本分支独立。首次安装优先使用分支源码。已有安装请先阅读[迁移说明](docs/OPERATIONS.md#迁移到-samz)。
 
 ```bash
-git clone --single-branch --branch VAmz https://github.com/iotwlw/IvyeaOps.git VAmz
-cd VAmz
+git clone --single-branch --branch Samz https://github.com/iotwlw/IvyeaOps.git Samz
+cd Samz
 ```
 
-Windows 双击「安装 VAmz.bat」，再双击「启动 VAmz.bat」。Linux 和 macOS 依次运行 `bash scripts/install.sh`、`bash scripts/start.sh`。
+Windows 双击「安装 Samz.bat」，再双击「启动 Samz.bat」。Linux 和 macOS 依次运行 `bash scripts/install.sh`、`bash scripts/start.sh`。
 
 ### 安装发行包
 
-以下方式适用于发布页已有对应 VAmz 安装包的情况。
+以下方式适用于发布页已有对应 Samz 安装包的情况。
 
 **Windows**：到 [Releases](https://github.com/iotwlw/IvyeaOps/releases/latest) 下载
-`VAmz-Windows-x64.zip`，解压后双击 **`VAmzServer.exe`**，不用装 Python / Node。
+`Samz-Windows-x64.zip`，解压后双击 **`SamzServer.exe`**，不用装 Python / Node。
 
-**macOS**：下载 `VAmz-macOS.zip`，解压后双击 **`VAmz.app`**。首次被拦截时右键 →「打开」一次即可。
+**macOS**：下载 `Samz-macOS.zip`，解压后双击 **`Samz.app`**。首次被拦截时右键 →「打开」一次即可。
 
 **Linux**：
 
 ```bash
-curl -L https://github.com/iotwlw/IvyeaOps/releases/latest/download/VAmz.zip -o VAmz.zip
-unzip VAmz.zip && cd VAmz
+curl -fL https://github.com/iotwlw/IvyeaOps/releases/latest/download/Samz.zip -o Samz.zip
+unzip Samz.zip && cd Samz
 bash scripts/install.sh && bash scripts/start.sh
 ```
 

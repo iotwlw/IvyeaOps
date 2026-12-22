@@ -38,15 +38,15 @@ os.environ.setdefault("IVYEA_OPS_LOG_FILE", "0")
 # monkeypatch seed_bundled_skills，不受影响。
 os.environ.setdefault(
     "IVYEA_OPS_BUNDLED_SKILLS",
-    tempfile.mkdtemp(prefix="ivyea-tests-no-bundled-skills-"),
+    tempfile.mkdtemp(prefix="samz-tests-no-bundled-skills-"),
 )
 
 # 第四件：下面那个 fixture 是**改 settings 对象的属性**，而好几个测试 fixture 会
 # `importlib.reload(app.core.config)` —— reload 重新构造 settings，隔离当场失效，
 # 测试又回去读写真实的 data 目录（test_brain 就是这样，日志里赫然是
-# "data dir: /root/ivyea-ops/data"）。环境变量是 config 在类定义时读的，reload
+# "data dir: /root/samz/data"）。环境变量是 config 在类定义时读的，reload
 # 之后照样生效，所以这里两条一起上：环境变量兜底，fixture 负责每次会话换新目录。
-_ENV_DATA_DIR = tempfile.mkdtemp(prefix="ivyea-tests-data-")
+_ENV_DATA_DIR = tempfile.mkdtemp(prefix="samz-tests-data-")
 os.environ.setdefault("IVYEA_OPS_DATA_DIR", _ENV_DATA_DIR)
 
 # 第五件：`ensure_studio_dirs()` 还会做一次"从老位置 ~/.hermes 搬迁"。跑测试时
@@ -56,7 +56,7 @@ os.environ.setdefault("IVYEA_OPS_DATA_DIR", _ENV_DATA_DIR)
 # 攒了什么。指向一个空目录，搬迁自然就是空操作。
 # tests/test_skill_paths_migration.py 自己 monkeypatch.setenv 了 HERMES_HOME，
 # 会盖掉这里的默认值，不受影响。
-os.environ.setdefault("HERMES_HOME", tempfile.mkdtemp(prefix="ivyea-tests-legacy-home-"))
+os.environ.setdefault("HERMES_HOME", tempfile.mkdtemp(prefix="samz-tests-legacy-home-"))
 
 # 第六件：app/tests 里的 fixture 是 function-scoped 的 reload(app.main) +
 # TestClient(app)，也就是**每个测试函数**都完整跑一遍 lifespan。lifespan 里那些
@@ -99,7 +99,7 @@ dotenv.load_dotenv = lambda *a, **k: False
 # 保存系统配置时会把 Sorftime / 西柚 Key 同步进 agent 的 mcp.json —— 不隔离就是改生产 agent 的真配置。
 # 2026-12-03 查到：一个只隔离了 IVYEA_OPS_DATA_DIR 的端到端脚本，把 4 个 /tmp 下的临时技能目录
 # 写进了真 ~/.ivyea/settings.json。CI 上没有 ~/.ivyea，测试本来就不能依赖它。
-os.environ["IVYEA_HOME"] = tempfile.mkdtemp(prefix="ivyea-tests-agent-home-")
+os.environ["IVYEA_HOME"] = tempfile.mkdtemp(prefix="samz-tests-agent-home-")
 
 _POPEN_INIT = subprocess.Popen.__init__
 
@@ -120,7 +120,7 @@ from app.core.config import settings  # noqa: E402
 @pytest.fixture(autouse=True, scope="session")
 def _isolate_data_dir(tmp_path_factory):
     real = settings.data_dir
-    sandbox = tmp_path_factory.mktemp("ivyea-ops-data")
+    sandbox = tmp_path_factory.mktemp("samz-data")
     settings.data_dir = sandbox
     # 换了目录就得建表：沙箱里是空的，不初始化的话原本"不碰数据库"的测试会撞
     # OperationalError: no such table，看着像功能坏了，其实只是隔离没做完整。

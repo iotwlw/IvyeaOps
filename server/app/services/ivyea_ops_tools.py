@@ -1,6 +1,6 @@
-"""Controlled VAmz tool bridge for embedded IvyeaAgent chat.
+"""Controlled Samz tool bridge for embedded IvyeaAgent chat.
 
-The local IvyeaAgent process should not import or know VAmz internals.
+The local IvyeaAgent process should not import or know Samz internals.
 Instead, Ops exposes a short-lived, signed bridge token and this registry of
 safe board actions. Each tool declares its board permission and parameter
 schema; execution rehydrates the principal into ``current_user`` so existing

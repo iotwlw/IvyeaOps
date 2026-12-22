@@ -1,3 +1,4 @@
+import { displayToolName } from '../../../../../lib/stepLabels';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import SessionProviderLogo from '../../../llm-logo-provider/SessionProviderLogo';
@@ -269,7 +270,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, o
                               >
                                 {permissionSuggestion.isAllowed || permissionGrantState === 'granted'
                                   ? t('permissions.added')
-                                  : t('permissions.grant', { tool: permissionSuggestion.toolName })}
+                                  : t('permissions.grant', { tool: displayToolName(permissionSuggestion.toolName) })}
                               </button>
                               {onShowSettings && (
                                 <button

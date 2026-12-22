@@ -138,11 +138,34 @@ def test_unknown_tool_is_404_not_a_silent_success(api):
     assert r.status_code == 404
 
 
-def test_health_tool_returns_content(api):
+def test_only_samz_names_are_advertised_and_old_names_resolve_to_the_same_tool(api):
+    from app.services.shared_layer import tools
+
+    client, tokens, _ = api
+    token = tokens.issue("全部工具", scopes=["read", "write"])["token"]
+    entries = _rpc(client, "tools/list", token=token).json()["result"]["tools"]
+    names = [entry["name"] for entry in entries]
+    assert len(names) == len(set(names)) == 14
+    assert all(n.startswith("samz_") for n in names)
+    for name in names:
+        old = name.replace("samz_", "ivyea_", 1)
+        assert tools.resolve(old) is tools.TOOLS[name]
+
+
+@pytest.mark.parametrize("name", ["samz_memory_save", "ivyea_memory_save"])
+def test_legacy_and_new_write_names_require_the_same_scope(api, name):
+    client, tokens, _ = api
+    token = tokens.issue("只读")["token"]
+    response = _rpc(client, "tools/call", token=token, params={"name": name, "arguments": {}})
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize("name", ["samz_health", "ivyea_health"])
+def test_health_tool_returns_content(api, name):
     client, tokens, _ = api
     t = tokens.issue("只读")["token"]
     r = _rpc(client, "tools/call", token=t,
-             params={"name": "ivyea_health", "arguments": {}})
+             params={"name": name, "arguments": {}})
     assert r.status_code == 200
     result = r.json()["result"]
     assert result["isError"] is False
@@ -156,16 +179,19 @@ def test_no_call_home(api, monkeypatch):
     import socket
     def refuse(*a, **kw):
         raise AssertionError("MCP 链路发起了外部连接")
-    monkeypatch.setattr(socket.socket, "connect", refuse)
-    monkeypatch.setattr(socket, "create_connection", refuse)
-
+    # Windows 的 asyncio 在创建事件循环时需要本机 socketpair。
+    # 先启动测试客户端，再对每个请求禁用所有网络连接。
     client, tokens, _ = api
-    t = tokens.issue("离线")["token"]
-    assert _rpc(client, "initialize", token=t).status_code == 200
-    assert _rpc(client, "tools/list", token=t).status_code == 200
-    r = _rpc(client, "tools/call", token=t,
-             params={"name": "ivyea_health", "arguments": {}})
-    assert r.json()["result"]["isError"] is False
+    with client, monkeypatch.context() as guard:
+        guard.setattr(socket.socket, "connect", refuse)
+        guard.setattr(socket, "create_connection", refuse)
+
+        t = tokens.issue("离线")["token"]
+        assert _rpc(client, "initialize", token=t).status_code == 200
+        assert _rpc(client, "tools/list", token=t).status_code == 200
+        r = _rpc(client, "tools/call", token=t,
+                 params={"name": "samz_health", "arguments": {}})
+        assert r.json()["result"]["isError"] is False
 
 
 def test_tool_failure_becomes_an_mcp_error_not_a_500(api, monkeypatch):
@@ -178,11 +204,11 @@ def test_tool_failure_becomes_an_mcp_error_not_a_500(api, monkeypatch):
 
     async def boom(_args):
         raise RuntimeError("上游挂了")
-    monkeypatch.setitem(shared_tools.TOOLS, "ivyea_health",
-                        dataclasses.replace(shared_tools.TOOLS["ivyea_health"], handler=boom))
+    monkeypatch.setitem(shared_tools.TOOLS, "samz_health",
+                        dataclasses.replace(shared_tools.TOOLS["samz_health"], handler=boom))
 
     r = _rpc(client, "tools/call", token=t,
-             params={"name": "ivyea_health", "arguments": {}})
+             params={"name": "samz_health", "arguments": {}})
     assert r.status_code == 200
     assert r.json()["result"]["isError"] is True
     assert "上游挂了" in r.json()["result"]["content"][0]["text"]

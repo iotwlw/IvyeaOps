@@ -1,4 +1,4 @@
-"""Persistent server-terminal sessions + history for VAmz.
+"""Persistent server-terminal sessions + history for Samz.
 
 Separate from the old tmux snapshot table in routers/terminal.py.
 This DB stores one row per terminal session plus an append-only history log

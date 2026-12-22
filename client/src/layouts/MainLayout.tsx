@@ -551,9 +551,9 @@ export default function MainLayout() {
           : (railCollapsed ? undefined : { width: sbWidth, minWidth: sbWidth })}
       >
         <div className="sb-logo">
-          <div className="sb-logo-name" title="VAmz">
+          <div className="sb-logo-name" title="Samz">
             <BrandLogo className="sb-logo-img" />
-            <span className="sb-logo-text">VAmz</span>
+            <span className="sb-logo-text">Samz</span>
           </div>
           <button
             className="sb-toggle"

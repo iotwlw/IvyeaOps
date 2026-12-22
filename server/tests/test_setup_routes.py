@@ -43,6 +43,34 @@ def test_unknown_component_yields_error_sentinel():
     assert lines[0].startswith("ERROR: unknown component 'nope'") and lines[-1] == "__ERROR__"
 
 
+def test_windows_bundle_uses_samz_paths(tmp_path, monkeypatch):
+    monkeypatch.setattr(S.sys, "platform", "win32")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "windows-action-gui.ps1").touch()
+    assert not S._windows_update_supported(tmp_path)
+    (tmp_path / "SamzServer.exe").touch()
+    assert S._windows_update_supported(tmp_path)
+    assert S._UPDATE_ZIP_URL.endswith("/Samz-Windows-x64.zip")
+
+
+def test_cli_detection_includes_node_installed_by_samz(tmp_path, monkeypatch):
+    import os
+
+    from app.agents import codex_driver
+    from app.services.agent_backends import locate
+
+    monkeypatch.setattr(S.Path, "home", lambda: tmp_path)
+    node = tmp_path / ".samz" / "node"
+    node.mkdir(parents=True)
+    binary = node / ("codex.cmd" if os.name == "nt" else "codex")
+    binary.touch()
+    binary.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert str(node) in locate.extra_dirs()
+    assert S.Path(codex_driver._codex_bin()) == binary
+    assert str(tmp_path) in codex_driver._proc_env()["PATH"].split(os.pathsep)
+
+
 def test_status_shape(monkeypatch):
     from app.services import runners
     monkeypatch.setattr(runners, "_find_bin", lambda name: None)

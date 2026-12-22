@@ -46,7 +46,7 @@ class Stack:
 
     def __init__(self, agent: str, provider: str, model: str, base: str, key: str, key_env: str):
         from app.evals import fake_upstreams
-        self.dir = Path(tempfile.mkdtemp(prefix="ivyea-eval-"))
+        self.dir = Path(tempfile.mkdtemp(prefix="samz-eval-"))
         self.key = key
         self.srv, self.upstream = fake_upstreams.serve()
         self.home, self.data, self.ws = self.dir / "home", self.dir / "ops", self.dir / "ws"

@@ -73,20 +73,23 @@ def _model() -> str:
     return agent_model("codex")
 
 
-def own_default_model() -> str:
-    """它自己默认用哪个模型（``config.toml`` 顶层的 ``model``）；读不到返回空。只用于显示。"""
+def _read_config() -> dict:
     try:
         import tomllib                                     # 3.11+
     except ModuleNotFoundError:
         try:
             import tomli as tomllib                        # type: ignore[no-redef]
         except ModuleNotFoundError:
-            return ""
+            return {}
     try:
-        data = tomllib.loads(_config_file().read_text(encoding="utf-8"))
+        return tomllib.loads(_config_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):   # tomllib.TOMLDecodeError 是 ValueError
-        return ""
-    return str(data.get("model") or "").strip()
+        return {}
+
+
+def own_default_model() -> str:
+    """配置文件顶层的默认模型，只用于显示。"""
+    return str(_read_config().get("model") or "").strip()
 
 
 def _with_system(system: str, prompt: str) -> str:
@@ -212,7 +215,7 @@ class CodexBackend:
         binary = self._binary()
         prompt = _with_system(req.system or "你是文本生成引擎，直接输出成品，不要运行命令、不要改文件。",
                               await with_knowledge(req))
-        with tempfile.TemporaryDirectory(prefix="ivyea-codex-") as cwd:
+        with tempfile.TemporaryDirectory(prefix="samz-codex-") as cwd:
             # 纯生成不需要用户配的那些 MCP：清空，省掉每次起进程时挨个去连
             argv = self._argv(binary, sandbox="read-only", extra=["-c", "mcp_servers={}"], cwd=cwd)
             run = CliRun(self.id, self.label, argv, env=build_env(binary, allow=_ALLOW_ENV), cwd=cwd,
@@ -227,7 +230,7 @@ class CodexBackend:
 
     async def see(self, req: VisionRequest, observed: Optional[dict] = None) -> AsyncIterator[str]:
         binary = self._binary()
-        with tempfile.TemporaryDirectory(prefix="ivyea-codex-") as cwd:
+        with tempfile.TemporaryDirectory(prefix="samz-codex-") as cwd:
             paths = media.write_all(req.images, cwd)
             if not paths:
                 raise AgentError("codex", "没有可识别的图片（只收 data:image/...;base64 格式）")
@@ -250,7 +253,7 @@ class CodexBackend:
         # 整张 mcp_servers 表换成只有共享层一个（没有共享层时清空，不去连用户配的那一堆）
         servers = ("mcp_servers={}" if server is None else
                    f'mcp_servers={{{server.name}={{url="{server.url}",bearer_token_env_var="{_TOKEN_ENV}"}}}}')
-        own = None if req.cwd else tempfile.TemporaryDirectory(prefix="ivyea-codex-task-")
+        own = None if req.cwd else tempfile.TemporaryDirectory(prefix="samz-codex-task-")
         cwd = req.cwd or own.name  # type: ignore[union-attr]
         try:
             argv = self._argv(binary, sandbox="workspace-write" if req.write else "read-only",
@@ -291,7 +294,7 @@ class CodexBackend:
         cfg = _config_file()
         cfg.parent.mkdir(parents=True, exist_ok=True)
         existing = cfg.read_text(encoding="utf-8") if cfg.is_file() else ""
-        block = (f'\n# VAmz 共享层（知识库 / 记忆 / 技能 / 数据源）。在 VAmz 系统配置 → 智能体 里断开\n'
+        block = (f'\n# Samz 共享层（知识库 / 记忆 / 技能 / 数据源）。在 Samz 系统配置 → 智能体 里断开\n'
                  f'[mcp_servers.{server.name}]\nurl = "{server.url}"\n'
                  f'http_headers = {{ Authorization = "Bearer {server.token}" }}\n')
         cfg.write_text(existing.rstrip("\n") + "\n" + block, encoding="utf-8")
@@ -302,6 +305,8 @@ class CodexBackend:
         state = self.shared_status(server)
         if not state.get("connected"):
             raise AgentError(self.id, f"写进 {cfg} 了，但 codex mcp list 读不回来")
+        if server.owns_legacy_entry(_read_config().get("mcp_servers", {}), "http_headers"):
+            self.shared_disconnect(server.legacy_name)
         return state
 
     def shared_disconnect(self, name: str) -> None:

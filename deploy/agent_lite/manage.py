@@ -18,7 +18,7 @@ CLIENTS = BASE / "Clients"
 
 def remote(command: str) -> None:
     text = ("$ErrorActionPreference='Stop'\n$ProgressPreference='SilentlyContinue'\n"
-            "Set-Location -LiteralPath 'C:\\ProgramData\\IvyeaAgentLite\\keys'\n" + command)
+            "Set-Location -LiteralPath 'C:\\ProgramData\\SamzAgentLite\\keys'\n" + command)
     encoded = base64.b64encode(text.encode("utf-16le")).decode("ascii")
     subprocess.run(["ssh.exe", "-n", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
                     "-o", "StrictHostKeyChecking=yes", SETTINGS["ssh"], "powershell.exe",
@@ -41,12 +41,12 @@ def issue(name: str) -> None:
     digest = hashlib.sha256(key.encode("ascii")).hexdigest()
     config = "\n".join([SETTINGS["endpoint"], SETTINGS["pin"], key]) + "\n"
     (path / "client.conf").write_text(config, encoding="ascii")
-    shutil.copyfile(BASE / "Ivyea.exe", path / "Ivyea.exe")
+    shutil.copyfile(BASE / "Samz.exe", path / "Samz.exe")
     shutil.copyfile(BASE / "使用说明.txt", path / "使用说明.txt")
-    example = {"mcpServers": {"ivyea": {"command": str(path / "Ivyea.exe"), "args": ["--stdio"]}}}
+    example = {"mcpServers": {"samz-lite": {"command": str(path / "Samz.exe"), "args": ["--stdio"]}}}
     (path / "mcp.json").write_text(json.dumps(example, indent=2, ensure_ascii=False), encoding="utf-8")
     with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as package:
-        for file in ["Ivyea.exe", "client.conf", "使用说明.txt"]:
+        for file in ["Samz.exe", "client.conf", "使用说明.txt"]:
             package.write(path / file, file)
     remote(f"""
 if (Get-ChildItem -Filter '*.key' | Where-Object {{(Get-Content -LiteralPath $_.FullName -Raw).Trim() -eq '{name}'}}) {{
@@ -55,7 +55,7 @@ if (Get-ChildItem -Filter '*.key' | Where-Object {{(Get-Content -LiteralPath $_.
 New-Item -ItemType File -Path '{digest}.key' -Value '{name}' | Out-Null
 """)
     print("请将这个压缩包只交给对应使用人：", archive)
-    print("本机可执行程序：", path / "Ivyea.exe")
+    print("本机可执行程序：", path / "Samz.exe")
 
 
 def revoke(name: str) -> None:

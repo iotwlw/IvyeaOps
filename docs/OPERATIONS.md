@@ -30,38 +30,42 @@
 bash scripts/update.sh
 ```
 > 等价于 `git pull` + 刷新依赖 + 重建前端；`.env`/`data/` 原样保留。完成后按提示重启服务
-> （systemd：`sudo systemctl restart ivyea-ops`；脚本启动：Ctrl+C 后 `bash scripts/start.sh`）。
+> （systemd：`sudo systemctl restart samz`；脚本启动：Ctrl+C 后 `bash scripts/start.sh`）。
 
 **Windows x64 免 Python 包** —— 优先在网页侧边栏更新：
 
-打开 VAmz 后，侧边栏左下角会显示当前版本。检测到新版本时，版本号旁会出现红点，点击旁边的 **更新** 即可自动下载最新版、保留数据并重启。
+打开 Samz 后，侧边栏左下角会显示当前版本。检测到新版本时，版本号旁会出现红点，点击旁边的 **更新** 即可自动下载最新版、保留数据并重启。
 
 如果网页打不开，也可以直接双击：
 
 ```text
-更新 VAmz Windows x64.bat
+更新 Samz Windows x64.bat
 ```
 
-它会先下载并检查 `VAmz-Windows-x64.zip`，再停止当前安装目录的服务、覆盖程序文件、保留
+它会先下载并检查 `Samz-Windows-x64.zip`，再停止当前安装目录的服务、覆盖程序文件、保留
 `data\` / `logs\` / `server\.env`，最后重新启动。用户不需要手动备份或搬目录。
 
 **Windows 源码 / 普通包（git clone 安装）** —— 在仓库目录里：
 ```powershell
 git pull
 ```
-然后重新双击「安装 VAmz.bat」（可选安装项一路回车/选 N 即可；`.env` 已存在会自动跳过、不覆盖），完成后重新双击「启动 VAmz.bat」。
+然后重新双击「安装 Samz.bat」（可选安装项一路回车/选 N 即可；`.env` 已存在会自动跳过、不覆盖），完成后重新双击「启动 Samz.bat」。
 
 ---
 
-## VAmz 升级注意事项
+## 迁移到 Samz
 
-沿用原有 `IVYEA_OPS_*` 环境变量和 `ivyea-ops` 服务名。请保留原有 `server/.env` 与数据目录。旧版备份和 VAmz 备份会一起出现在备份列表中，共用保留份数。
+1. 等后台任务结束，备份 `server/.env` 和整个 `data/`。停掉旧进程后再启动新服务。保留原有 `IVYEA_OPS_*` 配置，尤其是签名密钥与密码哈希。旧版备份与 Samz 备份共用保留份数。
+2. Windows 源码版请在新目录用「安装 Samz.bat」重新创建虚拟环境，启动前恢复配置与数据。检查桌面快捷方式和计划任务的目标、起始目录。免 Python 版入口是 `SamzServer.exe`。
+3. Linux 使用 systemd 时先停用原单元 `sudo systemctl disable --now ivyea-ops.service`。按[部署说明](INSTALL.md)重新渲染模板，替换原 nginx 和定时任务配置，重新加载 systemd 后启用 `samz.service`。不要让两套定时任务并行运行。
+4. Docker Compose 升级前，用 `docker inspect <旧容器名>` 核对挂载到 `/app/data` 的卷名。在原项目中执行 `docker compose down`，保留卷。在新项目的 `.env` 中设置 `SAMZ_DATA_VOLUME=<原卷的完整名称>` 和 `SAMZ_DATA_EXTERNAL=true`，再执行 `docker compose up -d --build`。使用绑定目录的部署应继续挂载原目录。
+5. 在外部智能体中将指向本站 `/api/mcp` 的服务键 `ivyea-ops` 改为 `samz`，保留地址、请求头与访问令牌。新工具名称以 `samz_` 开头，例如记忆检索改为 `samz_memory_search`。旧工具名仍可调用。同步调整引用该服务名和工具名的白名单，重启客户端后用 `codex mcp get samz` 或对应客户端检查连接。内网精简版单独用 `samz-lite`。
 
-若群机器人按正文关键词过滤通知，请把 `VAmz` 加入关键词列表，并用系统配置的测试按钮验证。自建接收端的结构化来源字段保持兼容。
+若群机器人按正文关键词过滤通知，请把 `Samz` 加入关键词列表，并用系统配置的测试按钮验证。自建接收端的结构化来源字段保持兼容。
 
 ## 配置模型（两层）
 
-VAmz 采用两层配置：
+Samz 采用两层配置：
 
 **第一层 · 启动配置（`server/.env`）**：仅启动时读取一次。
 必填：`IVYEA_OPS_SECRET`、`IVYEA_OPS_PASSWORD_HASH`、`IVYEA_OPS_ALLOWED_ORIGINS`。
@@ -77,17 +81,17 @@ VAmz 采用两层配置：
 
 ## AI 智能体
 
-VAmz 默认内置 IvyeaAgent：右下角常驻图标提供会话、知识库上传、搜索和本地检索。外部 CLI 是**可选增强项**，没装也不影响，AI 功能走内置的 IvyeaAgent。首启向导和「系统配置 → 运维 → 系统状态」都提供安装 / 修复入口：
+Samz 默认内置 IvyeaAgent：右下角常驻图标提供会话、知识库上传、搜索和本地检索。外部 CLI 是**可选增强项**，没装也不影响，AI 功能走内置的 IvyeaAgent。首启向导和「系统配置 → 运维 → 系统状态」都提供安装 / 修复入口：
 
 | 智能体 / 组件 | 说明 |
 |---|---|
-| **IvyeaAgent** | 默认内置主链，提供 Agent、知识库、上传文档、本地检索和 VAmz 桥接 API |
+| **IvyeaAgent** | 默认内置主链，提供 Agent、知识库、上传文档、本地检索和 Samz 桥接 API |
 | **Hermes Agent** | 旧兼容 / 可选增强，支持 MCP / 工具调用 / Skill |
 | **Ollama** | 可选本地模型运行环境；用于本地模型工作流 |
 | **Claude Code** | 「外部智能体」原生移植 claudecodeui，走 stream-json 结构化输出，支持会话 resume、工具调用可视化 |
 | **Codex** *(可选)* | OpenAI Codex CLI；如不使用可忽略 |
 
-安装后 VAmz 会从 `$PATH` 自动探测，多数情况下无需手动配置路径。
+安装后 Samz 会从 `$PATH` 自动探测，多数情况下无需手动配置路径。
 
 ---
 
@@ -118,7 +122,7 @@ bash scripts/render-deploy.sh
 # 按打印出的 sudo cp 指引落地 nginx / systemd 配置
 ```
 
-服务以 systemd 单元 `ivyea-ops` 运行（监听 :8001，托管 `client/dist`）。
+服务以 systemd 单元 `samz` 运行（监听 :8001，托管 `client/dist`）。
 完整指南见 [`docs/INSTALL.md`](INSTALL.md)，可选集成见 [`docs/INTEGRATIONS.md`](INTEGRATIONS.md)。
 
 ---
@@ -126,7 +130,7 @@ bash scripts/render-deploy.sh
 ## 项目结构
 
 ```
-VAmz/
+Samz/
 ├── server/                FastAPI 后端（Python）
 │   ├── app/
 │   │   ├── core/          配置、设置、安全、集成

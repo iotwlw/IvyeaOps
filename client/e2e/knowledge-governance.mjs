@@ -10,7 +10,7 @@
  * 死在 Page.navigate 的超时上。cdp.mjs 当初就是为了绕开这件事抽出来的。
  *
  * 跑：node e2e/knowledge-governance.mjs
- *     IVYEA_E2E_SKIP_BUILD=1 跳过 npm run build（dist 已经是新的时候用）
+ *     SAMZ_E2E_SKIP_BUILD=1 跳过 npm run build（dist 已经是新的时候用）
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -117,7 +117,7 @@ async function setValue(send, selector, value) {
 }
 
 async function run() {
-  if (process.env.IVYEA_E2E_SKIP_BUILD !== "1") {
+  if ((process.env.SAMZ_E2E_SKIP_BUILD ?? process.env.IVYEA_E2E_SKIP_BUILD) !== "1") {
     const build = spawnSync("npm", ["run", "build"], { cwd: path.resolve("."), encoding: "utf8" });
     if (build.status !== 0) throw new Error(build.stderr || build.stdout || "client build failed");
   }

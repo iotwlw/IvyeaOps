@@ -1,4 +1,4 @@
-﻿# VAmz optional component installer (Windows / PowerShell 5.1+)
+﻿# Samz optional component installer (Windows / PowerShell 5.1+)
 #
 # Components:
 #   all         - IvyeaAgent runtime (default)
@@ -19,8 +19,8 @@ $ErrorActionPreference = "Stop"
 $ScriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Split-Path -Parent $ScriptRoot
 
-function Write-Info($msg) { Write-Host "[VAmz] $msg" -ForegroundColor Green }
-function Write-Warn($msg) { Write-Host "[VAmz] WARN: $msg" -ForegroundColor Yellow }
+function Write-Info($msg) { Write-Host "[Samz] $msg" -ForegroundColor Green }
+function Write-Warn($msg) { Write-Host "[Samz] WARN: $msg" -ForegroundColor Yellow }
 function Test-Cmd($name) { return [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 function Refresh-Path {
     $machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
@@ -29,7 +29,7 @@ function Refresh-Path {
         "$env:USERPROFILE\.bun\bin",
         "$env:USERPROFILE\.hermes\bin",
         "$env:USERPROFILE\.hermes\node\bin",
-        "$env:USERPROFILE\.ivyeaops\node",
+        "$env:USERPROFILE\.samz\node",
         "$RepoRoot\server\.venv\Scripts",
         "$env:LOCALAPPDATA\Programs\Ollama",
         "$env:USERPROFILE\.local\bin"
@@ -89,7 +89,7 @@ function Install-UserNode {
     if (-not $zipName) { throw "Could not find a Windows $arch Node.js LTS zip from nodejs.org." }
 
     $tmp = Join-Path $env:TEMP $zipName
-    $targetRoot = "$env:USERPROFILE\.ivyeaops"
+    $targetRoot = "$env:USERPROFILE\.samz"
     $nodeDir = Join-Path $targetRoot "node"
     $extractDir = Join-Path $targetRoot "node-extract"
     if (Test-Path $extractDir) { Remove-Item -Recurse -Force $extractDir }
@@ -104,7 +104,7 @@ function Install-UserNode {
     Remove-Item -Recurse -Force $extractDir
     Add-UserPath $nodeDir
 
-    if (-not (Test-Cmd "npm")) { throw "Node.js was extracted, but npm is still not found. Restart VAmz and retry." }
+    if (-not (Test-Cmd "npm")) { throw "Node.js was extracted, but npm is still not found. Restart Samz and retry." }
     Write-Info "Node.js installed: $((Get-Command node).Source)"
 }
 
@@ -123,7 +123,7 @@ function Install-NpmPackage($commandName, $packageName) {
     if ($LASTEXITCODE -ne 0) { throw "npm install -g $packageName failed." }
     Refresh-Path
     if (-not (Test-Cmd $commandName)) {
-        Write-Warn "$commandName was installed, but the command is not visible in this session. Restart VAmz or recheck."
+        Write-Warn "$commandName was installed, but the command is not visible in this session. Restart Samz or recheck."
     } else {
         Write-Info "$commandName installed: $((Get-Command $commandName).Source)"
     }
@@ -131,10 +131,10 @@ function Install-NpmPackage($commandName, $packageName) {
 
 function Install-IvyeaAgent {
     Refresh-Path
-    # Windows x64 免-Python package: IvyeaAgent is bundled INTO VAmzServer.exe —
-    # nothing to install, VAmz starts it from the exe. Skip entirely.
-    if (Test-Path (Join-Path $RepoRoot "VAmzServer.exe")) {
-        Write-Info "IvyeaAgent is bundled into VAmzServer.exe — no separate install needed."
+    # Windows x64 免-Python package: IvyeaAgent is bundled INTO SamzServer.exe —
+    # nothing to install, Samz starts it from the exe. Skip entirely.
+    if (Test-Path (Join-Path $RepoRoot "SamzServer.exe")) {
+        Write-Info "IvyeaAgent is bundled into SamzServer.exe — no separate install needed."
         return
     }
     if (Test-Cmd "ivyea") {
@@ -173,7 +173,7 @@ function Install-IvyeaAgent {
             $IvyeaAgentRef = $env:IVYEA_AGENT_REF
             if ([string]::IsNullOrWhiteSpace($IvyeaAgentRef)) {
                 try {
-                    $rel = Invoke-RestMethod -TimeoutSec 8 -Headers @{ "User-Agent" = "VAmz" } `
+                    $rel = Invoke-RestMethod -TimeoutSec 8 -Headers @{ "User-Agent" = "Samz" } `
                         -Uri "https://api.github.com/repos/Hector-xue/ivyea-agent/releases/latest"
                     $IvyeaAgentRef = $rel.tag_name
                 } catch { $IvyeaAgentRef = $null }
@@ -204,7 +204,7 @@ function Install-IvyeaAgent {
     try { & $ivyea.Source self doctor | Out-Host } catch { Write-Warn "IvyeaAgent doctor reported warnings: $_" }
     try { & $ivyea.Source retrieval sync --json | Out-Null } catch {}
     try { & $ivyea.Source self service-start --host 127.0.0.1 --port 8765 | Out-Host } catch {
-        Write-Warn "IvyeaAgent service did not start now; VAmz will retry automatically when opened."
+        Write-Warn "IvyeaAgent service did not start now; Samz will retry automatically when opened."
     }
     Write-Info "IvyeaAgent ready: $($ivyea.Source)"
     Write-Info "Knowledge root: $IvyeaHome\knowledge"
@@ -222,7 +222,7 @@ function Install-Hermes {
     if (Test-Cmd "hermes") {
         Write-Info "Hermes installed: $((Get-Command hermes).Source)"
     } else {
-        Write-Warn "Hermes installer ran, but hermes is not visible in this session. Restart VAmz or recheck."
+        Write-Warn "Hermes installer ran, but hermes is not visible in this session. Restart Samz or recheck."
     }
 }
 

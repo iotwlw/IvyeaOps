@@ -133,7 +133,7 @@ def test_audit_source_brief_is_agent_neutral(fake_sources):
     assert audit_sources.brief("") == ""
     text = audit_sources.brief("sorftime")
     assert "「Sorftime」" in text and "来自哪个数据源" in text
-    for vendor_tool in ("ivyea_datasource_call", "mcp__", "product_detail"):
+    for vendor_tool in ("samz_datasource_call", "mcp__", "product_detail"):
         assert vendor_tool not in text
 
 

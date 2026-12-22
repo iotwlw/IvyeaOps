@@ -1,14 +1,14 @@
-﻿# Stop the hidden/background VAmz Windows backend.
+﻿# Stop the hidden/background Samz Windows backend.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "SilentlyContinue"
 
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$PidFile = Join-Path $RepoRoot "data\ivyeaops.pid"
+$PidFile = Join-Path $RepoRoot "data\samz.pid"
 $Stopped = $false
 
 # 源码版先取候选 PID，再核实虚拟环境和启动命令。端口或旧 PID 单独都不够。
-$ServerExe = Join-Path $RepoRoot "VAmzServer.exe"
+$ServerExe = Join-Path $RepoRoot "SamzServer.exe"
 $VenvPy = Join-Path $RepoRoot "server\.venv\Scripts\python.exe"
 $Candidates = @(Get-NetTCPConnection -LocalPort 8001 -State Listen | Select-Object -ExpandProperty OwningProcess)
 if (Test-Path -LiteralPath $PidFile) {
@@ -28,7 +28,7 @@ foreach ($candidate in ($Candidates | Sort-Object -Unique)) {
 }
 
 # 打包版的主进程和内置 agent 共用一个 exe，只停止本目录下的实例。
-foreach ($proc in (Get-Process -Name VAmzServer -ErrorAction SilentlyContinue)) {
+foreach ($proc in (Get-Process -Name SamzServer -ErrorAction SilentlyContinue)) {
     if ($proc.Path -eq $ServerExe) {
         Stop-Process -InputObject $proc -Force
         $Stopped = $true
@@ -36,7 +36,7 @@ foreach ($proc in (Get-Process -Name VAmzServer -ErrorAction SilentlyContinue)) 
 }
 
 if ($Stopped) {
-    Write-Host "[VAmz] Background service stopped." -ForegroundColor Green
+    Write-Host "[Samz] Background service stopped." -ForegroundColor Green
 } else {
-    Write-Host "[VAmz] No running background service found." -ForegroundColor Yellow
+    Write-Host "[Samz] No running background service found." -ForegroundColor Yellow
 }

@@ -312,7 +312,7 @@ def _imap_login(cfg: Dict[str, Any]) -> imaplib.IMAP4_SSL:
     try:
         if "ID" in [c.upper() for c in m.capabilities]:
             imaplib.Commands.setdefault("ID", ("AUTH", "SELECTED"))
-            m._simple_command("ID", '("name" "VAmz" "version" "1.0" "vendor" "VAmz")')  # noqa: SLF001
+            m._simple_command("ID", '("name" "Samz" "version" "1.0" "vendor" "Samz")')  # noqa: SLF001
     except Exception:  # noqa: BLE001
         logger.debug("IMAP ID 命令失败（旁路）", exc_info=True)
     return m

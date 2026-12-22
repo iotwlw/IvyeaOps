@@ -118,7 +118,7 @@ async def _memory_search(args: dict) -> Any:
     hits = [{k: e.get(k) for k in ("category", "name", "description", "keywords", "updated")}
             for _s, e in scored[:limit]]
     return {"query": query, "total": len(entries), "results": hits,
-            "hint": "用 ivyea_memory_get(category, name) 读全文"}
+            "hint": "用 samz_memory_get(category, name) 读全文"}
 
 
 async def _memory_get(args: dict) -> Any:
@@ -167,7 +167,7 @@ async def _skills_list(args: dict) -> Any:
         if query and query not in meta.name.lower() and query not in desc.lower():
             continue
         out.append({"name": meta.name, "description": desc[:300]})
-    return {"skills": out, "hint": "用 ivyea_skill_read(name) 读完整说明书"}
+    return {"skills": out, "hint": "用 samz_skill_read(name) 读完整说明书"}
 
 
 async def _skill_read(args: dict) -> Any:
@@ -228,25 +228,25 @@ async def _datasource_call(args: dict) -> Any:
 
 
 _TOOLS: tuple[Tool, ...] = (
-    Tool("ivyea_health", "VAmz 版本与集成开关状态。用于确认连接是否正常。",
+    Tool("samz_health", "Samz 版本与集成开关状态。用于确认连接是否正常。",
          _schema(), "read", _health, "基础"),
-    Tool("ivyea_ads_findings",
-         "读取一次广告审计的结论：每条带证据（指标/数值/时间窗/来源）与带护栏的建议动作。job_id 来自 VAmz 广告审计页。",
+    Tool("samz_ads_findings",
+         "读取一次广告审计的结论：每条带证据（指标/数值/时间窗/来源）与带护栏的建议动作。job_id 来自 Samz 广告审计页。",
          _schema({"job_id": {"type": "string", "description": "广告审计任务 id"}}, ["job_id"]),
          "read", _ads_findings, "数据"),
-    Tool("ivyea_knowledge_search", "检索本机亚马逊运营知识库（政策、打法、站点差异），返回带出处的条目。回答政策/规则类问题前先查这里。",
+    Tool("samz_knowledge_search", "检索本机亚马逊运营知识库（政策、打法、站点差异），返回带出处的条目。回答政策/规则类问题前先查这里。",
          _schema({"query": {"type": "string"}, "limit": {"type": "integer", "default": 8}}, ["query"]),
          "read", _knowledge_search, "知识库"),
-    Tool("ivyea_knowledge_card", "读知识库里一张卡片的全文（card_id 来自 ivyea_knowledge_search 的结果）。",
+    Tool("samz_knowledge_card", "读知识库里一张卡片的全文（card_id 来自 samz_knowledge_search 的结果）。",
          _schema({"card_id": {"type": "string"}}, ["card_id"]), "read", _knowledge_card, "知识库"),
-    Tool("ivyea_memory_search",
+    Tool("samz_memory_search",
          "查用户的长期记忆（偏好、要求、项目背景、以前的结论）。这份记忆所有智能体共用，开始一件事之前先查一下有没有相关的。",
          _schema({"query": {"type": "string"}, "limit": {"type": "integer", "default": 8}}, ["query"]),
          "read", _memory_search, "记忆"),
-    Tool("ivyea_memory_get", "读一条记忆的全文（category、name 来自 ivyea_memory_search）。",
+    Tool("samz_memory_get", "读一条记忆的全文（category、name 来自 samz_memory_search）。",
          _schema({"name": {"type": "string"}, "category": {"type": "string"}}, ["name"]),
          "read", _memory_get, "记忆"),
-    Tool("ivyea_memory_save",
+    Tool("samz_memory_save",
          "把值得长期记住的事写进共享记忆（用户明确说「记住」、反复强调的要求、定下的决定）。"
          "category 取 user/feedback/project/reference/domain；replace=true 覆盖同名记忆。不要记一次性的、对话里的临时信息。",
          _schema({"name": {"type": "string", "description": "简短标题"},
@@ -256,22 +256,22 @@ _TOOLS: tuple[Tool, ...] = (
                   "keywords": {"type": "string", "description": "逗号分隔"},
                   "replace": {"type": "boolean", "default": False}}, ["name", "content"]),
          "write", _memory_save, "记忆"),
-    Tool("ivyea_skills_list", "列出可用的亚马逊运营技能（Skill 中心）。做一件专业的事之前先看有没有现成技能。",
+    Tool("samz_skills_list", "列出可用的亚马逊运营技能（Skill 中心）。做一件专业的事之前先看有没有现成技能。",
          _schema({"query": {"type": "string", "description": "按名称/描述过滤，可空"}}), "read", _skills_list, "技能"),
-    Tool("ivyea_skill_read", "读一个技能的完整说明书（SKILL.md）和它附带的文件清单，然后照着做。",
+    Tool("samz_skill_read", "读一个技能的完整说明书（SKILL.md）和它附带的文件清单，然后照着做。",
          _schema({"name": {"type": "string"}}, ["name"]), "read", _skill_read, "技能"),
-    Tool("ivyea_skill_file", "读技能附带的参考文件 / 模板 / 脚本（path 来自 ivyea_skill_read 的 files）。",
+    Tool("samz_skill_file", "读技能附带的参考文件 / 模板 / 脚本（path 来自 samz_skill_read 的 files）。",
          _schema({"name": {"type": "string"}, "path": {"type": "string"}}, ["name", "path"]),
          "read", _skill_file, "技能"),
-    Tool("ivyea_keyword_research", "关键词调研：搜索量、竞争度、相关词与在架商品概况（走已配置的数据源）。",
+    Tool("samz_keyword_research", "关键词调研：搜索量、竞争度、相关词与在架商品概况（走已配置的数据源）。",
          _schema({"keyword": {"type": "string"}, "marketplace": {"type": "string", "default": "US"}}, ["keyword"]),
          "read", _keyword_research, "数据"),
-    Tool("ivyea_datasource_list", "列出 VAmz 里已配好的数据源（Sorftime、卖家精灵、自建 MCP 等）。",
+    Tool("samz_datasource_list", "列出 Samz 里已配好的数据源（Sorftime、卖家精灵、自建 MCP 等）。",
          _schema(), "read", _datasource_list, "数据"),
-    Tool("ivyea_datasource_tools", "列某个数据源的原生工具清单和参数说明（source 来自 ivyea_datasource_list）。",
+    Tool("samz_datasource_tools", "列某个数据源的原生工具清单和参数说明（source 来自 samz_datasource_list）。",
          _schema({"source": {"type": "string"}}, ["source"]), "read", _datasource_tools, "数据"),
-    Tool("ivyea_datasource_call",
-         "调用数据源的原生工具取真实数据（密钥由 VAmz 保管，不经过你）。"
+    Tool("samz_datasource_call",
+         "调用数据源的原生工具取真实数据（密钥由 Samz 保管，不经过你）。"
          "例：source=sorftime, tool=keyword_detail, arguments={keyword, keyword_support_site}。",
          _schema({"source": {"type": "string"}, "tool": {"type": "string"},
                   "arguments": {"type": "object", "description": "该工具的参数"}}, ["source", "tool"]),
@@ -279,6 +279,18 @@ _TOOLS: tuple[Tool, ...] = (
 )
 
 TOOLS: dict[str, Tool] = {t.name: t for t in _TOOLS}
+
+# 只给改名前已有的工具保留调用别名，不在 tools/list 或工具分组里重复注册。
+_LEGACY_ALIASES = {f"ivyea_{suffix}": f"samz_{suffix}" for suffix in (
+    "health", "ads_findings", "knowledge_search", "knowledge_card", "memory_search",
+    "memory_get", "memory_save", "skills_list", "skill_read", "skill_file",
+    "keyword_research", "datasource_list", "datasource_tools", "datasource_call",
+)}
+
+
+def resolve(name: str) -> Tool | None:
+    """鉴权和执行共用同一个工具定义。"""
+    return TOOLS.get(_LEGACY_ALIASES.get(name, name))
 
 
 def listed(scopes: set[str]) -> list[dict]:
@@ -300,7 +312,7 @@ def _text(text: str, *, is_error: bool = False) -> dict:
 
 async def call(name: str, args: dict) -> dict:
     """执行一个工具，返回 MCP 的 content 结构。工具异常变成 MCP 错误结果，不是 500。"""
-    tool = TOOLS.get(name)
+    tool = resolve(name)
     if tool is None:
         return _text(f"未知工具：{name}", is_error=True)
     from app.services.ivyea_agent_service import IvyeaAgentError
@@ -311,7 +323,7 @@ async def call(name: str, args: dict) -> dict:
     except IvyeaAgentError as exc:
         # 知识库和记忆存放在 IvyeaAgent 里：它没起来时说清楚是谁没起来，别让对面以为是自己调错了
         return _text(f"知识库 / 记忆存放在 IvyeaAgent，它现在连不上：{exc}。"
-                     "到 VAmz 系统配置 → 智能体 启动它", is_error=True)
+                     "到 Samz 系统配置 → 智能体 启动它", is_error=True)
     except Exception as exc:  # noqa: BLE001 —— 对面要的是一句能看懂的错，不是断连
         logger.exception("共享层工具执行失败 %s", name)
         return _text(f"{type(exc).__name__}: {exc}", is_error=True)

@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════
-# VAmz Dockerfile — with IvyeaAgent built-in
+# Samz Dockerfile — with IvyeaAgent built-in
 # ═══════════════════════════════════════════════════════════════════
 
 # ── Stage 1: Frontend build ────────────────────────────────────────
@@ -20,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Python dependencies for VAmz
+# Python dependencies for Samz
 COPY server/requirements.txt ./server/requirements.txt
 RUN pip install --no-cache-dir -r server/requirements.txt
 
@@ -55,6 +55,7 @@ EXPOSE 80
 
 # Entrypoint script
 COPY deploy/docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+# Windows 克隆可能将启动脚本转为 CRLF，容器中的 Bash 需要 LF。
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
 
 ENTRYPOINT ["/entrypoint.sh"]

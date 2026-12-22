@@ -4,7 +4,7 @@ We support a small fixed set out of the box (hermes, codex, claude-code,
 kiro-cli). Adding a new agent is two steps:
 
   1. Drop a new entry into AGENT_DEFS below.
-  2. Restart VAmz. discover_agents() will probe and persist.
+  2. Restart Samz. discover_agents() will probe and persist.
 
 Each AgentDef captures everything pty_manager and the chat/SSE router need
 to know to launch and converse with the binary:

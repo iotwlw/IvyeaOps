@@ -244,7 +244,11 @@ async def deep_analysis_workspace() -> dict:
     on deployments where home itself is a "system" dir (e.g. /root), which
     would otherwise make this workspace impossible to create.
     """
-    path = repos.normalize_project_path(os.path.join(str(Path.home()), "ivyea-deep-analysis"))
+    workspace = Path.home() / "samz-deep-analysis"
+    legacy = Path.home() / "ivyea-deep-analysis"
+    if not workspace.exists() and legacy.is_dir():
+        workspace = legacy  # 保留已登记的工作区路径与历史会话。
+    path = repos.normalize_project_path(str(workspace))
     os.makedirs(path, exist_ok=True)
     with db_conn() as conn:
         result = repos.create_project_path(conn, path, "深入分析")

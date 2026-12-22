@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start VAmz (Linux/macOS). Host/port are read from server/.env.
+# Start Samz (Linux/macOS). Host/port are read from server/.env.
 #
 # Usage:
 #   bash scripts/start.sh

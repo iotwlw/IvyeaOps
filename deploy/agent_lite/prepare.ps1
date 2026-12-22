@@ -6,7 +6,7 @@ param(
     [int]$Port=18791
 )
 $ErrorActionPreference = 'Stop'
-$root = 'C:\ProgramData\IvyeaAgentLite'
+$root = 'C:\ProgramData\SamzAgentLite'
 if (Test-Path -LiteralPath $root) { throw 'Existing installation' }
 if (-not (Test-Path -LiteralPath $CodexExe -PathType Leaf)) { throw 'Missing codex.exe' }
 if (-not (Get-NetIPAddress -IPAddress $BindAddress -ErrorAction SilentlyContinue)) { throw 'Invalid address' }

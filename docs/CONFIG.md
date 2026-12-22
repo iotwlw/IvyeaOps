@@ -1,15 +1,15 @@
 # 配置项参考
 
-> **不必逐项手动配。** 一键安装（`install.sh` / 双击「安装 VAmz.bat」）会自动
+> **不必逐项手动配。** 一键安装（`install.sh` / 双击「安装 Samz.bat」）会自动
 > 生成必需的 `server/.env`；登录后的「首启向导」再引导你连上主脑（AI 模型）
 > 就能用全部 AI 功能。**本文是参考手册**——下面大多数项要么可选、要么有合理默认值，
 > 只在你要深度定制时才需要看。
 
-VAmz 有两层配置。本文未列出的都是代码常量——没有其他配置文件。
+Samz 有两层配置。本文未列出的都是代码常量——没有其他配置文件。
 
 ## 第 1 层 · 启动环境变量（`server/.env`）
 
-服务启动时读取一次，是 VAmz 能跑起来的前提。改完文件后需重启服务才生效。
+服务启动时读取一次，是 Samz 能跑起来的前提。改完文件后需重启服务才生效。
 
 | 键 | 用途 | 说明 |
 |---|---|---|
@@ -98,11 +98,11 @@ UI 的结构（ADR-0043）：
 
 ### IvyeaAgent 知识库
 
-新知识库由 IvyeaAgent 管理，默认文件夹是 `~/.ivyea/knowledge`。右下角 IvyeaAgent 面板支持上传文档、预览导入草稿、确认入库、搜索知识卡和查看最近上传。安装脚本会创建目录并启动本地服务；如果服务暂时没起来，VAmz 的状态检查会自动重试拉起。
+新知识库由 IvyeaAgent 管理，默认文件夹是 `~/.ivyea/knowledge`。右下角 IvyeaAgent 面板支持上传文档、预览导入草稿、确认入库、搜索知识卡和查看最近上传。安装脚本会创建目录并启动本地服务；如果服务暂时没起来，Samz 的状态检查会自动重试拉起。
 
 ### 语义检索（embedding）
 
-知识库的语义检索归 IvyeaAgent 自己管，VAmz 这边**不需要配置任何 embedding**。
+知识库的语义检索归 IvyeaAgent 自己管，Samz 这边**不需要配置任何 embedding**。
 以前这里有一组「知识库语义检索」的服务商/模型/Key 设置，它写的是 GBrain 的
 `~/.gbrain/config.json`，对 IvyeaAgent 毫无作用——配了也不生效，纯误导，已移除。
 
@@ -141,9 +141,9 @@ ivyea retrieval embeddings --probe  # 实际编码一次做验证
 `deploy/install.conf`（已 gitignore）喂给 `scripts/render-deploy.sh`，后者把
 `${VAR}` 占位替换进：
 
-- `deploy/nginx/ivyea-ops.conf.template`
-- `deploy/systemd/ivyea-ops.service.template`
-- `deploy/cron.d/ivyea-ops-cpu-alert.template`
+- `deploy/nginx/samz.conf.template`
+- `deploy/systemd/samz.service.template`
+- `deploy/cron.d/samz-cpu-alert.template`
 
 渲染产物落在 `deploy/dist/`。脚本会打印把它们安装到 `/etc/` 的 sudo 命令。
 

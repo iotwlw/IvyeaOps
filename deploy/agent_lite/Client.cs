@@ -1,4 +1,4 @@
-// Ivyea 智能体精简版。Windows 自带 .NET Framework，双击交互或以 --stdio 方式连接。
+// Samz 智能体精简版。Windows 自带 .NET Framework，双击交互或以 --stdio 方式连接。
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -107,20 +107,20 @@ class Client
 
     static void ShowConfig()
     {
-        var command = Path.Combine(Dir, "Ivyea.exe");
+        var command = Path.Combine(Dir, "Samz.exe");
         var entry = new { command, args = new[] { "--stdio" } };
-        var json = Json.Serialize(new { mcpServers = new { ivyea = entry } });
+        var json = Json.Serialize(new { mcpServers = new Dictionary<string, object> { { "samz-lite", entry } } });
         Console.WriteLine("\n" + json);
     }
 
     static void Chat()
     {
-        Console.Title = "Ivyea | 内网智能体";
+        Console.Title = "Samz | 内网智能体";
         Console.ForegroundColor = ConsoleColor.Cyan;
-        Console.WriteLine("\n  Ivyea   /   内网智能体      Codex · 本地模型\n");
+        Console.WriteLine("\n  Samz   /   内网智能体      Codex · 本地模型\n");
         Console.ResetColor();
         Rpc("initialize", new {protocolVersion = "2025-06-18", capabilities = new {},
-                               clientInfo = new {name = "ivyea-lite", version = "1.0"}});
+                               clientInfo = new {name = "samz-lite", version = "1.0"}});
         Post(Json.Serialize(new {jsonrpc = "2.0", method = "notifications/initialized"}));
         Console.WriteLine("  已连接。直接输入问题即可追问。输入 /new 开始新话题，/exit 退出。");
         Console.WriteLine("  /csv 文件路径  附上 UTF-8 表格    /save  保存上次回答    /cancel  取消当前任务");
@@ -143,7 +143,7 @@ class Client
                 {
                     if (last == "") { Console.WriteLine("  暂无已完成的回答。"); continue; }
                     var file = Call("codex_files", new {task_id = last});
-                    var path = Path.Combine(Dir, "ivyea-" + last + ".md");
+                    var path = Path.Combine(Dir, "samz-" + last + ".md");
                     using (var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew), Utf))
                         writer.Write(file["content"]);
                     Console.WriteLine("  已保存 " + path);

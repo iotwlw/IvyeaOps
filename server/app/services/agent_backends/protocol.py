@@ -255,6 +255,17 @@ class SharedServer:
     name: str
     url: str
     token: str
+    legacy_name: str = ""
+
+    def owns_legacy_entry(self, servers: dict, headers_key: str) -> bool:
+        """只有地址和本机专用令牌都相同，才可在重连后移除旧别名。"""
+        if not self.legacy_name or self.legacy_name == self.name or not self.token:
+            return False
+        entry = servers.get(self.legacy_name) if isinstance(servers, dict) else None
+        if not isinstance(entry, dict) or entry.get("url") != self.url:
+            return False
+        headers = entry.get(headers_key)
+        return isinstance(headers, dict) and headers.get("Authorization") == f"Bearer {self.token}"
 
 
 @dataclass(frozen=True)

@@ -91,6 +91,7 @@ function StatusMark({ status }: { status: ConsoleStep["status"] }) {
 /** 一步 = 一行。有参数时点开在下面摊一块原始参数。 */
 function StepLine({ step }: { step: ConsoleStep }) {
   const [open, setOpen] = useState(false);
+  const detail = [step.mcpLabel?.action, step.detail].filter(Boolean).join(" · ");
   const hasArgs = !!step.args && Object.keys(step.args).length > 0;
   return (
     <div className={"af-item af-" + step.phase}>
@@ -100,8 +101,8 @@ function StepLine({ step }: { step: ConsoleStep }) {
               onClick={() => hasArgs && setOpen((v) => !v)}>
         <StatusMark status={step.status} />
         <i className="af-icon"><Icon name={step.icon} size={14} /></i>
-        <span className="af-kind">{step.title}</span>
-        <span className="af-text">{step.detail ? `· ${oneLine(step.detail)}` : ""}</span>
+        <span className="af-kind">{step.mcpLabel?.service || step.title}</span>
+        <span className="af-text">{detail ? `· ${oneLine(detail)}` : ""}</span>
         {step.destructive && <span className="af-badge">写操作</span>}
         {/* 计划/汇报类不显示耗时：todo_write 就几毫秒，那个数说明不了任何事。 */}
         {step.phase !== "plan" && step.ms !== undefined && (

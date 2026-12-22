@@ -110,7 +110,7 @@ export default function Composer({
   modelSwitchable = false,
   onModelSettings,
   onModelDefault,
-  placeholder = "告诉 VAmz 你想做什么，剩下的交给我……",
+  placeholder = "告诉 Samz 你想做什么，剩下的交给我……",
   autoFocus,
   compact,
   attaching,

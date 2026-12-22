@@ -1,5 +1,5 @@
 /**
- * Ivyea 的 Logo。所有「这是我们的品牌标」的地方都用它，不直接写 <img src="/ivyea-logo.png">。
+ * Samz 的 Logo。所有「这是我们的品牌标」的地方都用它，不直接写 <img src="/samz-logo.png">。
  *
  * 为什么包一层：Logo 是一张绿色渐变的位图，放在蓝 / 紫 / 橙 / 红主题和朱墨里很跳（2026-12-10 用户：
  * 「logo 和一些主题不搭的时候，有解决方案吗」）。外面这层 span 在需要时按 Logo 自己的形状做蒙版、
@@ -15,7 +15,7 @@ export default function BrandLogo({ className, alt = "", draggable = false }: {
 }) {
   return (
     <span className="brand-logo">
-      <img src="/ivyea-logo.png" alt={alt} className={className} draggable={draggable} />
+      <img src="/samz-logo.png" alt={alt} className={className} draggable={draggable} />
     </span>
   );
 }

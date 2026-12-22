@@ -25,7 +25,7 @@ class SharedLayerPort:
         return for_external(system, skill=skill)
 
     def knowledge_search(self, query: str, limit: int) -> list[dict]:
-        # 知识库住在 IvyeaAgent 服务里，不管全局智能体选的是谁（共享层的 ivyea_knowledge_search 也查这一份）
+        # 知识库住在 IvyeaAgent 服务里，不管全局智能体选的是谁（共享层的 samz_knowledge_search 也查这一份）
         from app.services import ivyea_agent_service as ia
         data = ia.knowledge_search(query, limit=limit)
         rows = (data or {}).get("results") if isinstance(data, dict) else None

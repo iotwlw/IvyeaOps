@@ -138,7 +138,7 @@ def create(
     out_dir = Path(dest_dir) if dest_dir is not None else src / "backups"
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = out_dir / f"VAmz-backup-{stamp}.zip"
+    out = out_dir / f"Samz-backup-{stamp}.zip"
 
     entries: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -199,7 +199,7 @@ def create(
 def backup_files(folder: Path) -> list[Path]:
     """按修改时间列出新旧名称的备份，恢复和保留策略共用。"""
     return sorted(
-        [*folder.glob("VAmz-backup-*.zip"), *folder.glob("ivyea-ops-backup-*.zip")],
+        [p for prefix in ("Samz", "VAmz", "ivyea-ops") for p in folder.glob(f"{prefix}-backup-*.zip")],
         key=lambda p: p.stat().st_mtime, reverse=True,
     )
 
@@ -233,7 +233,7 @@ def inspect(path: Path) -> dict:
         with zipfile.ZipFile(path) as zf:
             names = set(zf.namelist())
             if MANIFEST not in names:
-                report["problems"].append("缺少 manifest.json，这不是 VAmz 备份包")
+                report["problems"].append("缺少 manifest.json，这不是 Samz 备份包")
                 return report
             manifest = json.loads(zf.read(MANIFEST).decode("utf-8"))
             report["manifest"] = manifest
@@ -241,7 +241,7 @@ def inspect(path: Path) -> dict:
             if int(manifest.get("format", 0)) > FORMAT_VERSION:
                 report["problems"].append(
                     f"备份格式版本 {manifest.get('format')} 比当前程序（{FORMAT_VERSION}）新，"
-                    "请先升级 VAmz 再恢复")
+                    "请先升级 Samz 再恢复")
 
             corrupted = []
             for entry in manifest.get("entries", []):

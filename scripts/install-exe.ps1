@@ -1,6 +1,6 @@
-﻿# VAmz Windows x64 免 Python 安装器
+﻿# Samz Windows x64 免 Python 安装器
 #
-# 用于 GitHub Release 的 VAmz-Windows-x64.zip：
+# 用于 GitHub Release 的 Samz-Windows-x64.zip：
 #   1. 不安装 Python / Node
 #   2. 生成 server\.env（随机密钥 + 管理员密码，并写入本机登录信息文件）
 #   3. 创建桌面快捷方式（常驻控制窗口，关闭窗口即停止服务）
@@ -12,20 +12,26 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $RepoRoot
 
-function Write-Info($msg) { Write-Host "[VAmz] $msg" -ForegroundColor Green }
-function Write-Warn($msg) { Write-Host "[VAmz] 注意: $msg" -ForegroundColor Yellow }
-function Write-Fail($msg) { Write-Host "[VAmz] 错误: $msg" -ForegroundColor Red; Read-Host "按回车退出"; exit 1 }
+function Write-Info($msg) { Write-Host "[Samz] $msg" -ForegroundColor Green }
+function Write-Warn($msg) { Write-Host "[Samz] 注意: $msg" -ForegroundColor Yellow }
+function Write-Fail($msg) { Write-Host "[Samz] 错误: $msg" -ForegroundColor Red; Read-Host "按回车退出"; exit 1 }
 function Get-DesktopCandidates {
     $Candidates = @()
     try { $Candidates += [Environment]::GetFolderPath("Desktop") } catch {}
     try { $Candidates += (New-Object -ComObject WScript.Shell).SpecialFolders.Item("Desktop") } catch {}
     if ($env:OneDrive) { $Candidates += (Join-Path $env:OneDrive "Desktop") }
-    if ($env:PUBLIC) { $Candidates += (Join-Path $env:PUBLIC "Desktop") }
     return $Candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+}
+# 双击批处理默认使用 Windows PowerShell 5.1，须兼容 .NET Framework。
+function New-SamzRandomText([int]$Length) {
+    $Bytes = New-Object byte[] $Length
+    $Generator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $Generator.GetBytes($Bytes) } finally { $Generator.Dispose() }
+    return [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
 }
 function Save-Credentials($Password) {
     $CredText = @"
-VAmz 本机登录信息
+Samz 本机登录信息
 
 访问地址: http://127.0.0.1:8001
 用户名: admin
@@ -36,19 +42,19 @@ VAmz 本机登录信息
 "@
     $CredText | Out-File -FilePath $CredFile -Encoding utf8
     foreach ($Desktop in Get-DesktopCandidates) {
-        try { $CredText | Out-File -FilePath (Join-Path $Desktop "VAmz 登录信息.txt") -Encoding utf8 } catch {}
+        try { $CredText | Out-File -FilePath (Join-Path $Desktop "Samz 登录信息.txt") -Encoding utf8 } catch {}
     }
     return $CredFile
 }
 
-$ServerExe = "$RepoRoot\VAmzServer.exe"
+$ServerExe = "$RepoRoot\SamzServer.exe"
 $Launcher = $ServerExe
-$Stopper = "$RepoRoot\停止 VAmz.bat"
+$Stopper = "$RepoRoot\停止 Samz.bat"
 $EnvFile = "$RepoRoot\server\.env"
 $DataDir = "$RepoRoot\data"
-$CredFile = "$DataDir\VAmz 登录信息.txt"
+$CredFile = "$DataDir\Samz 登录信息.txt"
 
-if (-not (Test-Path $ServerExe)) { Write-Fail "未找到 VAmzServer.exe。请确认下载的是 VAmz-Windows-x64.zip。" }
+if (-not (Test-Path $ServerExe)) { Write-Fail "未找到 SamzServer.exe。请确认下载的是 Samz-Windows-x64.zip。" }
 if (-not (Test-Path "$RepoRoot\client\dist\index.html")) { Write-Fail "未找到 client\dist\index.html，发行包不完整。" }
 if (-not (Test-Path "$RepoRoot\server")) { New-Item -ItemType Directory -Path "$RepoRoot\server" | Out-Null }
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
@@ -65,16 +71,12 @@ if (Test-Path $EnvFile) {
     } catch {}
 } else {
     Write-Info "生成 server\.env..."
-    $SecretBytes = New-Object byte[] 32
-    [System.Security.Cryptography.RandomNumberGenerator]::Fill($SecretBytes)
-    $Secret = [Convert]::ToBase64String($SecretBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+    $Secret = New-SamzRandomText 32
 
     $Pw = $env:IVYEA_OPS_ADMIN_PASSWORD
     if ([string]::IsNullOrWhiteSpace($Pw)) { $Pw = $env:ADMIN_PASSWORD }
     if ([string]::IsNullOrWhiteSpace($Pw)) {
-        $PwBytes = New-Object byte[] 12
-        [System.Security.Cryptography.RandomNumberGenerator]::Fill($PwBytes)
-        $Pw = [Convert]::ToBase64String($PwBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+        $Pw = New-SamzRandomText 12
     }
 
     @"
@@ -103,27 +105,27 @@ try {
     $Desktop = @(Get-DesktopCandidates | Select-Object -First 1)[0]
     if (-not $Desktop) { throw "未找到桌面路径" }
     $WshShell = New-Object -ComObject WScript.Shell
-    $Shortcut = $WshShell.CreateShortcut("$Desktop\VAmz.lnk")
+    $Shortcut = $WshShell.CreateShortcut("$Desktop\Samz.lnk")
     $Shortcut.TargetPath = $Launcher
     $Shortcut.WorkingDirectory = $RepoRoot
-    $Shortcut.Description = "启动 VAmz 工作台（关闭窗口即停止服务）"
+    $Shortcut.Description = "启动 Samz 工作台（关闭窗口即停止服务）"
     $ShortcutIcon = "$RepoRoot\client\public\favicon.ico"
     if (Test-Path $ShortcutIcon) { $Shortcut.IconLocation = $ShortcutIcon }
     $Shortcut.Save()
-    Write-Info "  桌面快捷方式已创建：VAmz"
+    Write-Info "  桌面快捷方式已创建：Samz"
 } catch {
-    Write-Warn "桌面快捷方式创建失败（不影响使用），可手动双击 VAmzServer.exe。"
+    Write-Warn "桌面快捷方式创建失败（不影响使用），可手动双击 SamzServer.exe。"
 }
 
 Write-Host ""
 Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Green
-Write-Host "  VAmz Windows x64 安装完成！" -ForegroundColor Green
+Write-Host "  Samz Windows x64 安装完成！" -ForegroundColor Green
 Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Green
 Write-Host ""
-Write-Host "  以后双击桌面「VAmz」会打开控制窗口；关闭窗口即停止服务。"
+Write-Host "  以后双击桌面「Samz」会打开控制窗口；关闭窗口即停止服务。"
 Write-Host "  登录信息文件：$CredFile"
-Write-Host "  「停止 VAmz.bat」仍作为备用停止入口。"
-Write-Host "  如需排错，看 logs\vamz.err.log / logs\vamz.out.log。"
+Write-Host "  「停止 Samz.bat」仍作为备用停止入口。"
+Write-Host "  如需排错，看 logs\samz.err.log / logs\samz.out.log。"
 Write-Host ""
 Write-Info "正在启动控制窗口并打开浏览器..."
 Start-Process -FilePath $Launcher

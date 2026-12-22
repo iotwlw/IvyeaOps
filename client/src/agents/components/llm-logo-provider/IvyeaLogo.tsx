@@ -6,7 +6,7 @@ type IvyeaLogoProps = {
 const IvyeaLogo = ({ className = 'w-5 h-5' }: IvyeaLogoProps) => {
   return (
     <img
-      src={`${import.meta.env.BASE_URL}ivyea-logo.png`}
+      src={`${import.meta.env.BASE_URL}samz-logo.png`}
       alt="IvyeaAgent"
       className={className}
     />

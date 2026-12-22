@@ -182,14 +182,14 @@ class AntigravityBackend:
         from .context import with_knowledge
         prompt = _with_system(req.system or "你是文本生成引擎。直接输出成品，不要创建文件、不要运行命令、不要写计划。",
                               await with_knowledge(req))
-        with tempfile.TemporaryDirectory(prefix="ivyea-agy-") as cwd:
+        with tempfile.TemporaryDirectory(prefix="samz-agy-") as cwd:
             ev = await self._run(prompt, cwd=cwd, timeout=req.timeout, extra=["--sandbox"])
         text = (ev.response or ev.longest_reply()).strip()
         if text:
             yield text
 
     async def see(self, req: VisionRequest, observed: Optional[dict] = None) -> AsyncIterator[str]:
-        with tempfile.TemporaryDirectory(prefix="ivyea-agy-") as cwd:
+        with tempfile.TemporaryDirectory(prefix="samz-agy-") as cwd:
             paths = media.write_all(req.images, cwd)
             if not paths:
                 raise AgentError("antigravity", "没有可识别的图片（只收 data:image/...;base64 格式）")
@@ -209,7 +209,7 @@ class AntigravityBackend:
         if not state.get("connected"):
             raise AgentError("antigravity", f"Antigravity 还没接上 ops 共享层，取不到数据：{state.get('error') or ''}",
                              kind="unavailable")
-        own = None if req.cwd else tempfile.TemporaryDirectory(prefix="ivyea-agy-task-")
+        own = None if req.cwd else tempfile.TemporaryDirectory(prefix="samz-agy-task-")
         cwd = req.cwd or own.name  # type: ignore[union-attr]
         try:
             # 无人值守：-p 模式下一问权限就卡死。只读任务另加 --sandbox 限制终端命令

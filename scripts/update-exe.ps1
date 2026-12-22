@@ -1,14 +1,14 @@
-﻿# VAmz Windows x64 one-click updater.
+﻿# Samz Windows x64 one-click updater.
 #
 # Safe update for GitHub Release ZIP installs:
-#   1. download and verify VAmz-Windows-x64.zip
+#   1. download and verify Samz-Windows-x64.zip
 #   2. stop the background server
 #   3. copy new program files over the current folder
 #   4. keep user data/config: data\, logs\, server\.env
-#   5. restart VAmzServer.exe
+#   5. restart SamzServer.exe
 
 param(
-    [string]$DownloadUrl = "https://github.com/iotwlw/IvyeaOps/releases/latest/download/VAmz-Windows-x64.zip",
+    [string]$DownloadUrl = "https://github.com/iotwlw/IvyeaOps/releases/latest/download/Samz-Windows-x64.zip",
     # Pre-downloaded bundle (the in-app updater downloads with live progress and
     # hands the file here) -- skips the Invoke-WebRequest step entirely.
     [string]$ZipPath = "",
@@ -35,30 +35,30 @@ try {
     Start-Transcript -Path (Join-Path $LogDir "update.log") -Append -Force | Out-Null
 } catch {}
 
-function Write-Info($msg) { Write-Host "[VAmz] $msg" -ForegroundColor Green }
-function Write-Warn($msg) { Write-Host "[VAmz] WARN: $msg" -ForegroundColor Yellow }
+function Write-Info($msg) { Write-Host "[Samz] $msg" -ForegroundColor Green }
+function Write-Warn($msg) { Write-Host "[Samz] WARN: $msg" -ForegroundColor Yellow }
 function Write-Fail($msg) {
-    Write-Host "[VAmz] ERROR: $msg" -ForegroundColor Red
-    if (-not $NonInteractive -and $env:IVYEAOPS_NONINTERACTIVE -ne "1") {
+    Write-Host "[Samz] ERROR: $msg" -ForegroundColor Red
+    if (-not $NonInteractive -and $env:SAMZ_NONINTERACTIVE -ne "1") {
         Read-Host "Press Enter to exit"
     }
     exit 1
 }
 
 function Find-PackageRoot($ExtractDir) {
-    $directExe = Join-Path $ExtractDir "VAmzServer.exe"
+    $directExe = Join-Path $ExtractDir "SamzServer.exe"
     if (Test-Path -LiteralPath $directExe -PathType Leaf) { return $ExtractDir }
 
     $dirs = Get-ChildItem $ExtractDir -Directory
     foreach ($d in $dirs) {
-        if (Test-Path -LiteralPath (Join-Path $d.FullName "VAmzServer.exe") -PathType Leaf) { return $d.FullName }
+        if (Test-Path -LiteralPath (Join-Path $d.FullName "SamzServer.exe") -PathType Leaf) { return $d.FullName }
     }
     return $null
 }
 
 Write-Host ""
 Write-Host "=======================================================" -ForegroundColor Green
-Write-Host "  VAmz Windows x64 updater" -ForegroundColor Green
+Write-Host "  Samz Windows x64 updater" -ForegroundColor Green
 Write-Host "=======================================================" -ForegroundColor Green
 Write-Host ""
 Write-Host "  Keeps:   data\, logs\, server\.env"
@@ -69,8 +69,8 @@ $EnvFile = Join-Path $RepoRoot "server\.env"
 $DataDir = Join-Path $RepoRoot "data"
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Force -Path $DataDir | Out-Null }
 
-$TempRoot = Join-Path $env:TEMP ("VAmzUpdate-" + [Guid]::NewGuid().ToString("N"))
-$ZipPath = Join-Path $TempRoot "VAmz-Windows-x64.zip"
+$TempRoot = Join-Path $env:TEMP ("SamzUpdate-" + [Guid]::NewGuid().ToString("N"))
+$ZipPath = Join-Path $TempRoot "Samz-Windows-x64.zip"
 $ExtractDir = Join-Path $TempRoot "extract"
 $EnvBackup = Join-Path $TempRoot "server.env.backup"
 
@@ -78,10 +78,10 @@ try {
     New-Item -ItemType Directory -Force -Path $TempRoot, $ExtractDir | Out-Null
     if (Test-Path $EnvFile) { Copy-Item $EnvFile $EnvBackup -Force }
 
-    # 确认本分支已有可用的 VAmz 安装包后才停止服务。
-    $ServerExePath = Join-Path $RepoRoot "VAmzServer.exe"
+    # 确认本分支已有可用的 Samz 安装包后才停止服务。
+    $ServerExePath = Join-Path $RepoRoot "SamzServer.exe"
     if (-not (Test-Path -LiteralPath $ServerExePath -PathType Leaf)) {
-        Write-Fail "The updater requires a VAmz Windows x64 installation."
+        Write-Fail "The updater requires a Samz Windows x64 installation."
     }
     if ($ZipPathParam) {
         Write-Info "Using pre-downloaded package: $ZipPathParam"
@@ -98,15 +98,15 @@ try {
     # DLLs at launch. Best-effort -- never let it abort the update.
     try { Get-ChildItem $ExtractDir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue } catch {}
     $PackageRoot = Find-PackageRoot $ExtractDir
-    if (-not $PackageRoot) { Write-Fail "Invalid update package: VAmzServer.exe not found." }
+    if (-not $PackageRoot) { Write-Fail "Invalid update package: SamzServer.exe not found." }
     if (-not (Test-Path -LiteralPath (Join-Path $PackageRoot "client\dist\index.html") -PathType Leaf)) {
-        Write-Fail "Invalid VAmz update package: frontend missing."
+        Write-Fail "Invalid Samz update package: frontend missing."
     }
 
     Write-Info "Stopping background service..."
     # 主进程和 agent-serve 都会占用安装目录。按完整路径核实，避免误停同名程序或占用 8001 的其他服务。
     for ($i = 0; $i -lt 30; $i++) {
-        $procLeft = Get-Process -Name VAmzServer -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $ServerExePath }
+        $procLeft = Get-Process -Name SamzServer -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $ServerExePath }
         if ($procLeft) {
             $procLeft | Stop-Process -Force -ErrorAction SilentlyContinue
         }
@@ -141,10 +141,10 @@ try {
         Copy-Item $EnvBackup $EnvFile -Force
     }
 
-    $ServerExe = Join-Path $RepoRoot "VAmzServer.exe"
-    if (-not (Test-Path $ServerExe)) { Write-Fail "VAmzServer.exe not found after update." }
+    $ServerExe = Join-Path $RepoRoot "SamzServer.exe"
+    if (-not (Test-Path $ServerExe)) { Write-Fail "SamzServer.exe not found after update." }
 
-    Write-Info "Starting VAmz..."
+    Write-Info "Starting Samz..."
     Start-Process -FilePath $ServerExe -WorkingDirectory $RepoRoot | Out-Null
     Write-Host ""
     Write-Info "Update complete. Data and config were preserved."

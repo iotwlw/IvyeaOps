@@ -11,8 +11,8 @@
 ## 起开发环境
 
 ```bash
-git clone --single-branch --branch VAmz https://github.com/iotwlw/IvyeaOps.git VAmz
-cd VAmz
+git clone --single-branch --branch Samz https://github.com/iotwlw/IvyeaOps.git Samz
+cd Samz
 
 # 后端
 pip install -r server/requirements.txt

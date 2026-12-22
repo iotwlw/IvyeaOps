@@ -1,5 +1,5 @@
 ﻿# ═══════════════════════════════════════════════════
-# VAmz — Smart Installer for Windows
+# Samz — Smart Installer for Windows
 # Auto-detects & installs all dependencies
 # ═══════════════════════════════════════════════════
 
@@ -15,7 +15,7 @@ function Test-Command($cmd) {
 
 Write-Host ""
 Write-Host "  ╔═══════════════════════════════════════╗" -ForegroundColor Cyan
-Write-Host "  ║     VAmz — Smart Installer             ║" -ForegroundColor Cyan
+Write-Host "  ║     Samz — Smart Installer             ║" -ForegroundColor Cyan
 Write-Host "  ╚═══════════════════════════════════════╝" -ForegroundColor Cyan
 Write-Host ""
 
@@ -101,20 +101,20 @@ if (Test-Command "hermes") {
 Write-Host ""
 
 # ── Step 4: Clone repo ──
-Write-Status "Step 4/5 — Getting VAmz..." "info"
+Write-Status "Step 4/5 — Getting Samz..." "info"
 Write-Host ""
 
-$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$repoDir = $scriptDir
+# 从下载命令直接执行时可能没有脚本目录。只复用确认属于 Samz 的源码目录。
+$repoDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
 
-if (Test-Path "$repoDir\docker-compose.yml") {
-    Write-Status "Already in VAmz directory" "ok"
+if ((Test-Path -LiteralPath "$repoDir\docker-compose.yml") -and
+    (Test-Path -LiteralPath "$repoDir\server\samz_server.py")) {
+    Write-Status "Already in Samz directory" "ok"
 } else {
-    Write-Status "Cloning VAmz..." "info"
-    $repoDir = "$env:USERPROFILE\VAmz"
-    git clone --single-branch --branch VAmz https://github.com/iotwlw/IvyeaOps.git $repoDir
-    if ($LASTEXITCODE -ne 0) { throw "Failed to clone VAmz." }
-    Set-Location $repoDir
+    Write-Status "Cloning Samz..." "info"
+    $repoDir = "$env:USERPROFILE\Samz"
+    git clone --single-branch --branch Samz https://github.com/iotwlw/IvyeaOps.git $repoDir
+    if ($LASTEXITCODE -ne 0) { throw "Failed to clone Samz." }
     Write-Status "Cloned to $repoDir" "ok"
 }
 
@@ -124,7 +124,7 @@ Write-Host ""
 Write-Status "Step 5/5 — Configuring & starting..." "info"
 Write-Host ""
 
-Set-Location $repoDir
+Set-Location -LiteralPath $repoDir
 
 if (!(Test-Path ".env")) {
     $chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -144,9 +144,11 @@ if (!(Test-Path ".env")) {
 }
 
 docker compose build --quiet
+if ($LASTEXITCODE -ne 0) { throw "Samz 镜像构建失败。" }
 Write-Status "Docker image built" "ok"
 
 docker compose up -d
+if ($LASTEXITCODE -ne 0) { throw "Samz 容器启动失败，请检查端口及数据卷设置。" }
 Write-Status "Services started" "ok"
 
 Write-Host ""
@@ -168,7 +170,7 @@ for ($i = 0; $i -lt 30; $i++) {
 Write-Host ""
 Write-Host "  ╔═══════════════════════════════════════╗" -ForegroundColor Green
 Write-Host "  ║                                       ║" -ForegroundColor Green
-Write-Host "  ║   VAmz is ready!                       ║" -ForegroundColor Green
+Write-Host "  ║   Samz is ready!                       ║" -ForegroundColor Green
 Write-Host "  ║                                       ║" -ForegroundColor Green
 Write-Host "  ║   Open: http://localhost:$port           ║" -ForegroundColor Green
 Write-Host "  ║                                       ║" -ForegroundColor Green

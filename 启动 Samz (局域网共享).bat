@@ -1,5 +1,5 @@
 @echo off
-title VAmz (LAN Share)
+title Samz (LAN Share)
 rem Force Python UTF-8 mode so reading UTF-8/中文 config & log files never hits a
 rem GBK decode error on 中文 Windows (default code page cp936).
 set PYTHONUTF8=1
@@ -32,27 +32,26 @@ set "IVYEA_OPS_ALLOWED_ORIGINS=http://127.0.0.1:8001,http://localhost:8001,http:
 
 rem --- Windows Firewall: allow inbound TCP 8001 (best-effort, asks UAC once) ---
 echo Checking Windows Firewall rule for port 8001 ...
-netsh advfirewall firewall show rule name="VAmz8001" >nul 2>&1
-if errorlevel 1 netsh advfirewall firewall show rule name="IvyeaOps8001" >nul 2>&1
+netsh advfirewall firewall show rule name="Samz8001" >nul 2>&1
 if errorlevel 1 (
   echo   Adding firewall rule ^(a UAC prompt may pop up - click Yes^) ...
-  powershell -NoProfile -Command "try{ Start-Process netsh -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList @('advfirewall','firewall','add','rule','name=VAmz8001','dir=in','action=allow','protocol=TCP','localport=8001') }catch{ exit 1 }"
+  powershell -NoProfile -Command "try{ Start-Process netsh -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList @('advfirewall','firewall','add','rule','name=Samz8001','dir=in','action=allow','protocol=TCP','localport=8001') }catch{ exit 1 }"
   if errorlevel 1 echo   [WARN] Firewall rule not added. If other devices cannot connect, add an inbound rule for TCP port 8001 manually, or run this file as Administrator once.
 ) else (
   echo   Firewall rule already present.
 )
 
-echo Checking whether VAmz is already running ...
+echo Checking whether Samz is already running ...
 powershell -NoProfile -Command "try{ $r=Invoke-WebRequest 'http://127.0.0.1:8001/api/health' -TimeoutSec 2 -UseBasicParsing; if($r.StatusCode -eq 200){exit 0} }catch{}; exit 1"
 if %errorlevel% equ 0 (
   echo.
-  echo [NOTE] VAmz is ALREADY running - probably only on 127.0.0.1.
+  echo [NOTE] Samz is ALREADY running - probably only on 127.0.0.1.
   echo        For LAN sharing, close that other window first, then run THIS file.
   echo.
 )
 
 echo ============================================================
-echo   VAmz - LAN SHARE MODE
+echo   Samz - LAN SHARE MODE
 echo.
 echo   This computer  : http://127.0.0.1:8001
 echo   Other devices  : http://%LANIP%:8001

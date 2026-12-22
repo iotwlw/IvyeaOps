@@ -145,6 +145,7 @@ def test_hermes_read_history_from_json(tmp_path, monkeypatch):
                      {"role": "assistant", "content": "hello back"}],
     }), encoding="utf-8")
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # Windows 的 Path.home() 读取这个变量
     from app.agents import hermes_driver as hd
     importlib.reload(hd)  # re-evaluate _HERMES_SESSIONS_DIR against the temp HOME
     h = hd.read_history("20260101_abc")

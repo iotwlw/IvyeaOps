@@ -14,8 +14,8 @@ sudo dnf install -y python3 python3-pip nodejs nginx certbot \
 
 # 选一个目录克隆仓库
 sudo mkdir -p /opt && cd /opt
-git clone --single-branch --branch VAmz https://github.com/iotwlw/IvyeaOps.git VAmz
-cd VAmz
+git clone --single-branch --branch Samz https://github.com/iotwlw/IvyeaOps.git samz
+cd samz
 ```
 
 ## 1. 后端
@@ -66,7 +66,7 @@ npm run build
 cd ..
 cp deploy/install.conf.example deploy/install.conf
 $EDITOR deploy/install.conf
-# 至少设置 SERVER_NAME=ops.example.com、INSTALL_DIR=/opt/VAmz
+# 至少设置 SERVER_NAME=ops.example.com、INSTALL_DIR=/opt/samz
 # 并把 PYTHON_BIN 指向 server/.venv/bin/python
 
 bash scripts/render-deploy.sh
@@ -88,17 +88,17 @@ sudo certbot certonly --nginx -d ops.example.com
 
 ```bash
 # nginx
-sudo cp deploy/dist/nginx/ivyea-ops.conf /etc/nginx/conf.d/
+sudo cp deploy/dist/nginx/samz.conf /etc/nginx/conf.d/
 sudo nginx -t && sudo systemctl reload nginx
 
 # systemd
-sudo cp deploy/dist/systemd/ivyea-ops.service /etc/systemd/system/
+sudo cp deploy/dist/systemd/samz.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now ivyea-ops.service
+sudo systemctl enable --now samz.service
 
 # CPU 告警 cron（可选，建议开启）
-sudo mkdir -p /var/log/VAmz
-sudo cp deploy/dist/cron.d/ivyea-ops-cpu-alert /etc/cron.d/
+sudo mkdir -p /var/log/samz
+sudo cp deploy/dist/cron.d/samz-cpu-alert /etc/cron.d/
 ```
 
 ## 6. 冒烟测试
@@ -118,29 +118,29 @@ curl -sSI https://ops.example.com/ | head -5
 ## 升级更新
 
 ```bash
-cd /opt/VAmz
+cd /opt/samz
 git pull
 cd server && .venv/bin/pip install -r requirements.txt && cd ..
 cd client && npm install && npm run build && cd ..
-sudo systemctl restart ivyea-ops.service
+sudo systemctl restart samz.service
 ```
 
 若上游的 `deploy/*.template` 有变化：
 
 ```bash
 bash scripts/render-deploy.sh
-sudo cp deploy/dist/nginx/ivyea-ops.conf /etc/nginx/conf.d/
+sudo cp deploy/dist/nginx/samz.conf /etc/nginx/conf.d/
 sudo nginx -t && sudo systemctl reload nginx
-sudo cp deploy/dist/systemd/ivyea-ops.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl restart ivyea-ops
+sudo cp deploy/dist/systemd/samz.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl restart samz
 ```
 
 ## 常见问题排查
 
 - **登录 403 / “origin not allowed”** —— `.env` 里的 `IVYEA_OPS_ALLOWED_ORIGINS`
-  没包含浏览器实际访问的地址。加进去后 `systemctl restart ivyea-ops`。
-- **nginx 返回 502** —— 看 `systemctl status ivyea-ops` 和
-  `journalctl -u ivyea-ops -n 50`。多半是缺 Python 依赖或 PYTHONPATH 不对。
+  没包含浏览器实际访问的地址。加进去后 `systemctl restart samz`。
+- **nginx 返回 502** —— 看 `systemctl status samz` 和
+  `journalctl -u samz -n 50`。多半是缺 Python 依赖或 PYTHONPATH 不对。
 - **Cookie 不生效** —— 如果你用的子域和配置的不一致，把 `IVYEA_OPS_COOKIE_DOMAIN`
   设成共同的上级域（如 `.example.com`）。
 - **systemd `Restart=on-failure` 反复重启** —— 通常是 `.env` 语法错误（值里有未加

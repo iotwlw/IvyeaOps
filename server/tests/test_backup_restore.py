@@ -247,8 +247,8 @@ def test_prune_keeps_the_newest_n(data_dir):
     import time
 
     made = []
-    for i in range(5):
-        p = data_dir / "backups" / f"ivyea-ops-backup-2026010{i}-000000.zip"
+    for i, prefix in enumerate(("ivyea-ops", "VAmz", "Samz", "VAmz", "Samz")):
+        p = data_dir / "backups" / f"{prefix}-backup-2026010{i}-000000.zip"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b"x")
         os.utime(p, (time.time() + i, time.time() + i))

@@ -324,7 +324,7 @@ def analyze_pasted_text(text: str) -> dict[str, Any]:
     analysis: dict[str, Any] | None = None
     prompt = textwrap.dedent(
         f"""\
-        你是 VAmz 私有知识库的入库分类器。不要调用任何工具，不要解释，只返回严格 JSON。
+        你是 Samz 私有知识库的入库分类器。不要调用任何工具，不要解释，只返回严格 JSON。
 
         请分析用户粘贴的文本，自动生成：
         - title: 适合做 Markdown 标题的中文短标题，最多 40 字
@@ -687,7 +687,7 @@ def _legacy_category(item: dict[str, Any]) -> str:
 def reindex_after_save() -> tuple[str, str]:
     """新文件落盘后重建检索索引，返回 (status, raw)。
 
-    知识库住在 IvyeaAgent 服务里（共享层的 ivyea_knowledge_search、各板块的参考知识都查这一份），
+    知识库住在 IvyeaAgent 服务里（共享层的 samz_knowledge_search、各板块的参考知识都查这一份），
     **不管全局智能体选的是谁**都要重建 —— 以前这里只在全局是 IvyeaAgent 时才同步，换成别家后
     新上传的知识进不了索引，外部智能体经共享层也就搜不到。
     """
@@ -758,7 +758,7 @@ def _messages_to_hermes_prompt(messages: list[dict[str, str]]) -> str:
     user = "\n\n".join(m.get("content", "") for m in messages if m.get("role") == "user").strip()
     return textwrap.dedent(
         f"""\
-        你正在作为 VAmz Web 知识库对话的回答引擎。
+        你正在作为 Samz Web 知识库对话的回答引擎。
         重要限制：这不是开发任务，不要执行工具、命令、文件读写、联网搜索或系统操作；只基于下面提供的知识库片段和用户问题生成最终回答。
 
         {system}

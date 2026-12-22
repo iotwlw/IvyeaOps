@@ -80,15 +80,15 @@ def read_history(jsonl_path: Optional[str], session_id: str) -> dict:
 
 
 def _codex_bin() -> str:
-    search = os.pathsep.join([os.path.expanduser("~/.hermes/node/bin"), os.environ.get("PATH", "")])
-    return shutil.which("codex", path=search) or "codex"
+    return shutil.which("codex", path=_proc_env()["PATH"]) or "codex"
 
 
 def _proc_env() -> dict:
     env = os.environ.copy()
-    extra = os.path.expanduser("~/.hermes/node/bin")
-    if extra not in env.get("PATH", ""):
-        env["PATH"] = extra + ":" + env.get("PATH", "")
+    from app.core import integrations
+    extra = [*integrations.extra_path_dirs(), os.path.expanduser("~/.hermes/node/bin")]
+    paths = extra + env.get("PATH", "").split(os.pathsep)
+    env["PATH"] = os.pathsep.join(dict.fromkeys(p for p in paths if p))
     env.setdefault("HOME", os.path.expanduser("~"))
     return env
 

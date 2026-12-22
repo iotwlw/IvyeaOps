@@ -46,7 +46,7 @@ def client_error(body: ClientErrorBody) -> dict:
 
 @router.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": "VAmz", "version": app_version()}
+    return {"status": "ok", "service": "Samz", "version": app_version()}
 
 
 class BackupBody(BaseModel):
@@ -164,7 +164,7 @@ def audit_list(
         return Response(
             content=audit.to_csv(rows),
             media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": 'attachment; filename="VAmz-audit.csv"'},
+            headers={"Content-Disposition": 'attachment; filename="Samz-audit.csv"'},
         )
     return JSONResponse({"total": len(rows), "modules": audit.modules(), "rows": rows})
 

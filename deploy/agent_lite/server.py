@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Ivyea 智能体精简版的唯一 HTTPS 入口。"""
+"""Samz 智能体精简版的唯一 HTTPS 入口。"""
 import asyncio
 from contextlib import asynccontextmanager
 import hashlib
@@ -48,7 +48,7 @@ def create_app(config: dict):
     jobs = Jobs(ROOT, config["model"], enabled)
     networks = tuple(ipaddress.ip_network(n) for n in config["networks"])
     authority = f'{config["host"]}:{config["port"]}'
-    mcp = FastMCP("Ivyea Agent Lite", stateless_http=True, json_response=True,
+    mcp = FastMCP("Samz Agent Lite", stateless_http=True, json_response=True,
                   log_level="WARNING", max_request_body_size=512000,
                   transport_security=TransportSecuritySettings(
                       allowed_hosts=[authority], allowed_origins=[]))
@@ -79,7 +79,7 @@ def create_app(config: dict):
         job = jobs.get(owner(ctx), task_id)
         if job.state != "done":
             raise ValueError("任务没有可交付的报告。")
-        return {"filename": f"ivyea-{job.id}.md", "content": job.answer}
+        return {"filename": f"samz-{job.id}.md", "content": job.answer}
 
     @mcp.tool()
     async def codex_list(ctx: Context) -> dict:

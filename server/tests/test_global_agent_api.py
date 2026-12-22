@@ -44,7 +44,10 @@ def test_overview_lists_every_agent_and_marks_the_default(admin_client):
     assert data["current"] == "ivyea"
     assert [r["id"] for r in data["items"]] == ["ivyea", "claude", "codex", "antigravity", "hermes"]
     assert [r["selected"] for r in data["items"]].count(True) == 1
-    assert data["vision"]["kind"] in ("agent", "ivyea", "slot", "none")
+    # 视觉路由的多档链使用 chain，具体智能体另在 agent 字段中返回。
+    assert data["vision"]["kind"] in ("agent", "chain", "slot", "none")
+    if data["vision"]["kind"] == "chain":
+        assert data["vision"]["agent"] == data["current"]
 
 
 def test_select_switches_and_connects_the_shared_layer(admin_client):

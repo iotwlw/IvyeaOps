@@ -31,7 +31,7 @@ export const ThemeProvider = ({ children }) => {
     return () => window.removeEventListener('ivyea-ops:theme-changed', onTheme);
   }, []);
 
-  // **`.dark` 的写入交给 utils/ivyeaOpsTheme.applyIvyeaOpsTheme 独占。**
+  // **`.dark` 的写入交给 utils/samzTheme.applySamzTheme 独占。**
   // 这里以前也写一份，两个写入者算出不同结果时（比如新增浅色主题只改了一处）
   // 会出现「HSL 变量已经是浅色、.dark 还挂着」的撕裂，而且看不出是谁写的。
   // 这个 context 现在只**读**明暗，供代码高亮/编辑器主题这类 JS 侧消费。

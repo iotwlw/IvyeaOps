@@ -1,7 +1,7 @@
 """服务监控：只展示机器上真实存在的 systemd 单元，名字要对得上真实单元名。
 
-回归背景：品牌改名把 ``ops-hub`` 批量替换成了 ``VAmz``，systemd 里没有这个
-单元，于是监控页一直说 VAmz 自己「inactive」，还挂着一个去启动不存在服务的按钮。
+回归背景：品牌改名把 ``ops-hub`` 批量替换成了 ``Samz``，systemd 里没有这个
+单元，于是监控页一直说 Samz 自己「inactive」，还挂着一个去启动不存在服务的按钮。
 """
 from __future__ import annotations
 
@@ -35,25 +35,25 @@ def linux(monkeypatch):
 
 def test_core_service_names_are_real_unit_names():
     # 这一条直接钉死改名事故：候选里必须是 systemd 的真实单元名。
-    assert monitor._CORE_SERVICES[0] == "ivyea-ops"
-    assert "IvyeaOps" not in monitor._candidate_services()
-    assert "VAmz" not in monitor._candidate_services()
+    assert monitor._CORE_SERVICES[0] == "samz"
+    assert "samz" in monitor._candidate_services()
+    assert "Samz" not in monitor._candidate_services()
     assert "ivyea-agent" in monitor._candidate_services()
 
 
 def test_missing_units_are_hidden_and_stopped_units_shown(linux, monkeypatch):
     from app.core import proc
     monkeypatch.setattr(proc, "run", _fake_show({
-        "ivyea-ops": ("loaded", "active"),
+        "samz": ("loaded", "active"),
         "ivyea-agent": ("loaded", "active"),
         "nginx": ("loaded", "active"),
         "warp-svc": ("loaded", "inactive"),
         # xray / agents-ui 等：not-found
     }))
     rows = {r.name: r for r in monitor.list_services()}
-    assert set(rows) == {"ivyea-ops", "ivyea-agent", "nginx", "warp-svc"}
-    assert rows["ivyea-ops"].active is True
-    assert rows["ivyea-ops"].category == "critical"
+    assert set(rows) == {"samz", "ivyea-agent", "nginx", "warp-svc"}
+    assert rows["samz"].active is True
+    assert rows["samz"].category == "critical"
     assert rows["warp-svc"].active is False
     assert rows["warp-svc"].sub_state == "inactive"
 
@@ -63,9 +63,9 @@ def test_order_core_first(linux, monkeypatch):
     monkeypatch.setattr(proc, "run", _fake_show({
         "xray": ("loaded", "active"),
         "nginx": ("loaded", "active"),
-        "ivyea-ops": ("loaded", "active"),
+        "samz": ("loaded", "active"),
     }))
-    assert [r.name for r in monitor.list_services()] == ["ivyea-ops", "nginx", "xray"]
+    assert [r.name for r in monitor.list_services()] == ["samz", "nginx", "xray"]
 
 
 def test_extra_services_from_env(linux, monkeypatch):

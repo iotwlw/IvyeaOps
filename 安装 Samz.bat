@@ -1,8 +1,8 @@
 @echo off
-title VAmz Installer
+title Samz Installer
 cd /d "%~dp0"
 echo ============================================
-echo   VAmz Installer
+echo   Samz Installer
 echo ============================================
 echo.
 echo This will: detect/install Python and Node, install deps,

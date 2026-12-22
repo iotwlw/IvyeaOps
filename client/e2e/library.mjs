@@ -7,7 +7,7 @@ import { WsCDP, chromeArgs, click, delay, evaluate, waitFor } from "./cdp.mjs";
 import { ORIGIN, startHarness } from "./harnessServer.mjs";
 
 const server = await startHarness();
-const profile = await mkdtemp(path.join(os.tmpdir(), "vamz-library-"));
+const profile = await mkdtemp(path.join(os.tmpdir(), "samz-library-"));
 let browser;
 try {
   const { chrome, cdp } = await WsCDP.launch(chromeArgs(profile));

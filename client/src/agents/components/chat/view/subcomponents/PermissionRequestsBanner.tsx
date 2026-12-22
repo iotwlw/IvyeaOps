@@ -1,3 +1,4 @@
+import { displayToolName } from '../../../../../lib/stepLabels';
 import React from 'react';
 import { ShieldAlertIcon } from 'lucide-react';
 
@@ -75,7 +76,7 @@ export default function PermissionRequestsBanner({
                 <div>
                   <span className="font-medium text-foreground">Permission required</span>
                   <span className="ml-2 text-muted-foreground">
-                    Tool: <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{request.toolName}</code>
+                    Tool: <code title={request.toolName} className="rounded bg-muted px-1.5 py-0.5 text-xs">{displayToolName(request.toolName)}</code>
                   </span>
                 </div>
                 {permissionEntry && (

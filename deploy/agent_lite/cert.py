@@ -18,7 +18,7 @@ from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
 def create() -> None:
     host = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))["host"]
     key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Ivyea Agent Lite")])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Samz Agent Lite")])
     now = datetime.now(timezone.utc)
     cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
             .serial_number(x509.random_serial_number()).public_key(key.public_key())

@@ -19,7 +19,8 @@ from typing import Optional
 logger = logging.getLogger("ivyea.services.shared_layer.endpoint")
 
 _LOCK = threading.Lock()
-SERVER_NAME = "ivyea-ops"
+SERVER_NAME = "samz"
+LEGACY_SERVER_NAME = "ivyea-ops"
 
 
 def local_url() -> str:

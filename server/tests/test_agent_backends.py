@@ -98,18 +98,18 @@ def test_claude_task_keeps_the_long_report_not_the_closing_line(tmp_path, locate
     report = "# 报告\n" + "正文" * 200
     located["claude"] = str(_fake(tmp_path, "claude", _lines(
         {"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "name": "mcp__ivyea-ops__ivyea_datasource_call", "input": {"source": "sorftime"}}]}},
+            {"type": "tool_use", "name": "mcp__samz__samz_datasource_call", "input": {"source": "sorftime"}}]}},
         {"type": "assistant", "message": {"content": [{"type": "text", "text": report}]}},
         {"type": "assistant", "message": {"content": [{"type": "text", "text": "报告已输出完毕"}]}},
         {"type": "result", "subtype": "success", "is_error": False, "result": "报告已输出完毕"},
     )))
     res = asyncio.run(ClaudeBackend().run_task(TaskRequest(prompt="写报告", system="要求")))
     assert res.text == report.strip()
-    assert res.events and res.events[0]["name"].endswith("ivyea_datasource_call")
+    assert res.events and res.events[0]["name"].endswith("samz_datasource_call")
     argv = _call(tmp_path, "claude")["argv"]
     mcp = json.loads(argv[argv.index("--mcp-config") + 1])
     # 共享层用本机令牌接入；只读任务关掉本机工具
-    assert mcp["mcpServers"]["ivyea-ops"]["headers"]["Authorization"] == "Bearer tok-123"
+    assert mcp["mcpServers"]["samz"]["headers"]["Authorization"] == "Bearer tok-123"
     assert argv[argv.index("--tools") + 1] == "" and "bypassPermissions" not in argv
 
 

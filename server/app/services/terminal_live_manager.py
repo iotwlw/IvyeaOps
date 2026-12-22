@@ -1,4 +1,4 @@
-"""Live PTY manager for VAmz server-terminal sessions.
+"""Live PTY manager for Samz server-terminal sessions.
 
 One terminal session ↔ one shell PTY. Sessions stay alive when the browser
 reloads; WebSocket subscribers can detach/reattach. Output is persisted via
@@ -383,10 +383,13 @@ class TerminalLiveManager:
             import winpty  # pywinpty; only installed on Windows
         except Exception as e:  # noqa: BLE001
             raise RuntimeError(
-                "Windows 终端组件 (pywinpty) 未能加载。请更新 VAmz 到含该组件的版本。"
+                "Windows 终端组件 (pywinpty) 未能加载。请更新 Samz 到含该组件的版本。"
             ) from e
+        from app.core import integrations
         env = {str(k): str(v) for k, v in os.environ.items()}
         env.setdefault("TERM", "xterm-256color")
+        paths = integrations.extra_path_dirs() + env.get("PATH", "").split(os.pathsep)
+        env["PATH"] = os.pathsep.join(dict.fromkeys(p for p in paths if p))
         cwd = workdir if workdir and os.path.isdir(workdir) else os.path.expanduser("~")
         # Prefer an explicitly configured shell, else PowerShell, else cmd.exe.
         safe_shell = (shell if shell and os.path.isabs(shell) and os.path.exists(shell) else None) \

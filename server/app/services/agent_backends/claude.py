@@ -5,7 +5,7 @@
   ``--system-prompt`` + ``--no-session-persistence``。不关工具时一次两个字的回答要 0.11 美元
   （默认系统提示和工具清单就两万多 token），关掉后 0.005 美元。
 - 看图：``--input-format stream-json``，stdin 一行 user 消息，content 里放 base64 图片块。
-- 带工具任务：``--mcp-config`` 只挂 ops 共享层，``--allowedTools mcp__ivyea-ops`` 放行这一个
+- 带工具任务：``--mcp-config`` 只挂 ops 共享层，``--allowedTools mcp__samz`` 放行这一个
   服务的全部工具，``--permission-mode dontAsk``（没放行的一律拒，不会卡在等审批上）。
 - 提示词走 stdin 不走命令行参数：Linux 单个参数上限 128KB、Windows 整条命令行 32KB，
   带数据的报告提示词常常超。
@@ -53,7 +53,7 @@ _ALLOW_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
 
 _TOOL_RESULT_KEEP = 2000
 #: 任务台只读档追加的说明
-READONLY_NOTE = ("\n\n这一轮是只读模式：你只能用 ivyea-ops 的工具（取数、知识库、技能），没有读写文件、"
+READONLY_NOTE = ("\n\n这一轮是只读模式：你只能用 samz 的工具（取数、知识库、技能），没有读写文件、"
                  "执行命令的工具。用户要你改文件或跑命令时，不要写出工具调用的样子，直接告诉用户："
                  "需要在任务台把权限切到「完全放行」再发一次。")
 
@@ -304,7 +304,7 @@ class ClaudeBackend:
         from .context import with_knowledge
         binary = self._binary()
         prompt = await with_knowledge(req)
-        with tempfile.TemporaryDirectory(prefix="ivyea-claude-") as cwd:
+        with tempfile.TemporaryDirectory(prefix="samz-claude-") as cwd:
             run = CliRun(self.id, self.label, self._bare(binary, req.system), env=self._env(binary),
                          cwd=cwd, stdin_data=prompt.encode("utf-8"), timeout=req.timeout)
             parser = _StreamJson()
@@ -329,7 +329,7 @@ class ClaudeBackend:
                 "--input-format", "stream-json"]
         if observed is not None:
             observed.update({"tier": 1, "by": self.label})
-        with tempfile.TemporaryDirectory(prefix="ivyea-claude-") as cwd:
+        with tempfile.TemporaryDirectory(prefix="samz-claude-") as cwd:
             run = CliRun(self.id, self.label, argv, env=self._env(binary), cwd=cwd,
                          stdin_data=(json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"),
                          timeout=req.timeout)
@@ -345,7 +345,7 @@ class ClaudeBackend:
                     yield final
 
     @staticmethod
-    def chat_mode_args(req: ChatRequest, shared: str = "mcp__ivyea-ops") -> tuple[list[str], bool]:
+    def chat_mode_args(req: ChatRequest, shared: str = "mcp__samz") -> tuple[list[str], bool]:
         """任务台三档 → (权限参数, 要不要走 stdin 控制协议)。纯函数，可单测。
 
         - 只读：只开共享层（取数/知识库/技能），碰不到本机文件；开了提问卡就额外留
@@ -465,7 +465,7 @@ class ClaudeBackend:
             # 只开 ops 共享层这一组工具：取数、查知识库、读技能，碰不到本机文件和命令
             argv += ["--tools", "", "--permission-mode", "dontAsk", "--no-session-persistence"]
         argv += ["--append-system-prompt", ops_port.guide(req.system, skill=req.skill)]
-        own_dir = None if req.cwd else tempfile.TemporaryDirectory(prefix="ivyea-claude-task-")
+        own_dir = None if req.cwd else tempfile.TemporaryDirectory(prefix="samz-claude-task-")
         cwd = req.cwd or own_dir.name  # type: ignore[union-attr]
         try:
             run = CliRun(self.id, self.label, argv, env=self._env(binary), cwd=cwd,
@@ -490,13 +490,17 @@ class ClaudeBackend:
                           events=parser.events)
 
     # ── 共享层写进它自己的配置（SharedConfigurable）────────────────────────
-    def shared_status(self, server: SharedServer) -> dict:
-        """读 ``~/.claude.json`` 判断（不起进程）。"""
+    @staticmethod
+    def _user_servers() -> dict:
         try:
             data = json.loads((_config_dir() / ".claude.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return {"connected": False}
-        srv = ((data.get("mcpServers") or {}).get(server.name)) if isinstance(data, dict) else None
+            return {}
+        servers = data.get("mcpServers") if isinstance(data, dict) else None
+        return servers if isinstance(servers, dict) else {}
+
+    def shared_status(self, server: SharedServer) -> dict:
+        srv = self._user_servers().get(server.name)
         if not isinstance(srv, dict):
             return {"connected": False}
         auth = str((srv.get("headers") or {}).get("Authorization") or "")
@@ -513,8 +517,11 @@ class ClaudeBackend:
                        ["mcp", "add", "-s", "user", "--transport", "http", server.name, server.url,
                         "--header", f"Authorization: Bearer {server.token}"], allow=_ALLOW_ENV),
               self.id, "claude mcp add ")
+        state = self.shared_status(server)
+        if state.get("connected") and server.owns_legacy_entry(self._user_servers(), "headers"):
+            run_sync(self.id, self.label, binary, ["mcp", "remove", server.legacy_name, "-s", "user"], allow=_ALLOW_ENV)
         # 原生技能目录：Skill 中心的技能挂进 ~/.claude/skills，用户自己开的会话里也能直接用
-        return {**self.shared_status(server), "skills": skill_mount.mount(_skills_dir(), skills)}
+        return {**state, "skills": skill_mount.mount(_skills_dir(), skills)}
 
     def shared_disconnect(self, name: str) -> None:
         binary = locate.find(self.id) or ""

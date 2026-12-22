@@ -33,6 +33,8 @@ export type ConsoleStep = {
   detail?: string;
   /** MCP 服务器名（phase === "mcp" 时有）。 */
   server?: string;
+  /** 执行过程的名称列只有 4.8em，服务名和动作分列显示，完整标题给进度条。 */
+  mcpLabel?: { service: string; action: string };
   status: StepStatus;
   ms?: number;
   destructive?: boolean;
@@ -144,6 +146,37 @@ export function knownOpsTools(): OpsToolInfo[] {
   return Object.values(opsToolIndex);
 }
 
+// 共享层工具见 server/app/services/shared_layer/tools.py。旧会话和新会话共用展示名，
+// 仅在展示层拆解工具名，原始工具标识、调用参数和审批依据都不改。
+const SAMZ_ACTIONS = new Map(Object.entries({
+  health: "检查连接", ads_findings: "读取广告审计",
+  knowledge_search: "检索知识库", knowledge_card: "读取知识卡",
+  memory_search: "检索记忆", memory_get: "读取记忆", memory_save: "保存记忆",
+  skills_list: "列出技能", skill_read: "读取技能", skill_file: "读取技能文件",
+  keyword_research: "调研关键词", datasource_list: "列出数据源",
+  datasource_tools: "查看数据源工具", datasource_call: "调用数据源",
+}));
+
+// 不同客户端分别使用 server.tool、mcp__server__tool 或独立的 server / tool 字段。
+function samzMcp(name: string, server = "") {
+  const qualified = /^mcp__(.+?)__(.+)$/i.exec(name) || /^([^.]+)\.(.+)$/.exec(name);
+  const service = server || qualified?.[1] || "";
+  const tool = qualified?.[2] || name;
+  if (!tool) return;
+  const key = tool.replace(/^(?:ivyea|samz)_/i, "");
+  const action = SAMZ_ACTIONS.get(key);
+  // 显式指定了其它服务时，即使工具同名也不得套用本机标签。
+  if (service && !/^(?:samz|vamz|ivyea-ops|ivyea_ops)$/i.test(service)) return;
+  if (!service && (!action || key === tool)) return;
+  const mcpLabel = { service: "Samz", action: action || opsToolIndex[tool]?.title || "调用 " + tool };
+  return { server: service || "samz", mcpLabel, title: mcpLabel.service + " · " + mcpLabel.action };
+}
+
+/** 外部智能体会话也显示与任务台一致的工具名。 */
+export function displayToolName(name: string): string {
+  return samzMcp(name)?.title || name;
+}
+
 // ── 参数摘要 ─────────────────────────────────────────────────────────────────
 /** 挑出最能说明「这一步在干嘛」的几个参数值，拼成一行短摘要。 */
 const DETAIL_KEYS = [
@@ -202,10 +235,21 @@ export function stepFromEvent(ev: IvyeaStepEvent): ConsoleStep {
     };
   }
 
-  // MCP：server / tool 同样藏在参数里。
-  if (ev.name === "mcp_call_tool" || ev.phase === "mcp") {
-    const server = ev.server || String(args.server || "");
-    const toolName = ev.tool || String(args.tool || "");
+  // 扁平调用的 args 就是工具参数（可能自带 tool、name），仅对包装调用拆包。
+  const wrapped = ev.name === "mcp_call_tool";
+  const mcp = wrapped || ev.phase === "mcp";
+  const server = ev.server || (mcp ? String(args.server || "") : "");
+  const toolName = ev.tool || (mcp ? String(args.tool || "") : "");
+  const local = samzMcp(wrapped ? toolName || String(args.name || "") : ev.tool || ev.name, server);
+  if (local) {
+    return {
+      ...base, ...local, phase: "mcp", icon: PHASE_ICONS.mcp,
+      detail: mcp && args.arguments
+        ? summarizeArgs(args.arguments)
+        : summarizeArgs(args, wrapped ? ["server", "tool", "name"] : ["server"]),
+    };
+  }
+  if (mcp) {
     return {
       ...base,
       phase: "mcp",
@@ -298,7 +342,9 @@ export function mergeStep(list: ConsoleStep[], next: ConsoleStep): ConsoleStep[]
     ...next,
     // 收尾事件常常不再带参数，别把已经显示出来的明细擦掉。
     detail: next.detail || prev.detail,
-    title: next.title || prev.title,
+    // 包装调用的收尾事件有时只发 mcp_call_tool 和状态，保留开始时已识别的动作。
+    title: prev.mcpLabel && !next.mcpLabel ? prev.title : next.title || prev.title,
+    server: next.server || prev.server,
     args: next.args && Object.keys(next.args).length ? next.args : prev.args,
     destructive: next.destructive ?? prev.destructive,
     // 收尾事件不带这个标记，别把已经判定出来的并行关系擦掉

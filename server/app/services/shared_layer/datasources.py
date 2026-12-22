@@ -4,7 +4,7 @@
 （「依次调用 keyword_detail、keyword_trend…」）。IvyeaAgent 自己挂着这些 MCP，换成 Claude /
 Codex 后它们手里没有 —— 而把 Sorftime / 卖家精灵的 key 抄进每家 Agent 的配置，等于把密钥撒得到处都是。
 
-所以 ops 做中转：Agent 只拿本机令牌，调 ``ivyea_datasource_call(source, tool, arguments)``，
+所以 ops 做中转：Agent 只拿本机令牌，调 ``samz_datasource_call(source, tool, arguments)``，
 ops 用自己保管的 key 去调真正的数据源，原样把结果交回。参数规整（驼峰转下划线、英国站 UK→GB）
 沿用各数据源服务里已有的规则。
 """
@@ -101,6 +101,6 @@ def tool_name_hint() -> str:
     """写给非 IvyeaAgent 的提示：老提示词里的 ``mcp_<源>_<工具>`` 该怎么调。"""
     names = "、".join(s["id"] for s in sources()) or "（暂无）"
     return ("数据源工具调用方式：提示词里写的 `mcp_sorftime_<工具名>` / `mcp_sellersprite_<工具名>` 这类名字，"
-            "在你这里统一用 ivyea-ops 的 `ivyea_datasource_call` 调用，参数 source=数据源 id（如 sorftime）、"
-            "tool=<工具名>（去掉前缀）、arguments=原参数。不确定参数时先用 `ivyea_datasource_tools` 看工具清单。"
+            "在你这里统一用 samz 的 `samz_datasource_call` 调用，参数 source=数据源 id（如 sorftime）、"
+            "tool=<工具名>（去掉前缀）、arguments=原参数。不确定参数时先用 `samz_datasource_tools` 看工具清单。"
             f"当前可用数据源：{names}。")

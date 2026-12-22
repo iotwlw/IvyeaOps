@@ -1,4 +1,4 @@
-﻿# Lightweight Windows GUI wrapper for VAmz update/stop actions.
+﻿# Lightweight Windows GUI wrapper for Samz update/stop actions.
 
 param(
     [ValidateSet("update", "stop")]
@@ -20,7 +20,7 @@ Add-Type -AssemblyName System.Drawing
 
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$title = if ($Mode -eq "update") { "VAmz Update" } else { "Stop VAmz" }
+$title = if ($Mode -eq "update") { "Samz Update" } else { "Stop Samz" }
 $subtitle = if ($Mode -eq "update") {
     "Updating program files while keeping your data and config."
 } else {
@@ -109,9 +109,9 @@ function Append-Log($text) {
 }
 
 $form.Add_Shown({
-    Append-Log "[VAmz] Starting $Mode..."
+    Append-Log "[Samz] Starting $Mode..."
     if (-not (Test-Path $ScriptPath)) {
-        Append-Log "[VAmz] ERROR: script not found: $ScriptPath"
+        Append-Log "[Samz] ERROR: script not found: $ScriptPath"
         $progress.Style = "Blocks"
         $progress.Value = 0
         $closeButton.Enabled = $true
@@ -128,7 +128,7 @@ $form.Add_Shown({
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.CreateNoWindow = $true
-    $psi.EnvironmentVariables["IVYEAOPS_NONINTERACTIVE"] = "1"
+    $psi.EnvironmentVariables["SAMZ_NONINTERACTIVE"] = "1"
 
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
@@ -141,10 +141,10 @@ $form.Add_Shown({
             $progress.Style = "Blocks"
             $progress.Value = if ($code -eq 0) { 100 } else { 0 }
             if ($code -eq 0) {
-                Append-Log "[VAmz] Done."
+                Append-Log "[Samz] Done."
                 $subLabel.Text = if ($Mode -eq "update") { "Update complete." } else { "Service stopped." }
             } else {
-                Append-Log "[VAmz] ERROR: exited with code $code"
+                Append-Log "[Samz] ERROR: exited with code $code"
                 $subLabel.Text = "Action failed. Review the log above."
             }
             $closeButton.Enabled = $true
@@ -156,7 +156,7 @@ $form.Add_Shown({
         $proc.BeginOutputReadLine()
         $proc.BeginErrorReadLine()
     } catch {
-        Append-Log "[VAmz] ERROR: $_"
+        Append-Log "[Samz] ERROR: $_"
         $progress.Style = "Blocks"
         $progress.Value = 0
         $closeButton.Enabled = $true

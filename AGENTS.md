@@ -1,4 +1,4 @@
-# VAmz 协作规约
+# Samz 协作规约
 
 面向在这个仓库里干活的**任何** AI 编码助手（Claude Code / Codex / Hermes / Cursor / Kiro …），
 以及未来的自己。
@@ -20,7 +20,7 @@ AI 能力统一由 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 提�
 cd client && npm run build      # 前端构建（改前端后必须跑，生产直接吃 dist）
 cd client && npm run typecheck  # 类型检查
 cd server && python3 -m pytest  # 后端测试
-systemctl restart ivyea-ops     # 改后端后重启生效
+systemctl restart samz     # 改后端后重启生效
 ```
 
 改前端**只需要 build**，改后端**必须重启服务**。

@@ -1,3 +1,4 @@
+import { displayToolName } from '../../../../../lib/stepLabels';
 import React from 'react';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '../../../../shared/view/ui';
 import { CollapsibleSection } from './CollapsibleSection';
@@ -48,7 +49,7 @@ export const CollapsibleDisplay: React.FC<CollapsibleDisplayProps> = ({
     <div className={`border-l-2 ${borderColor} my-1 py-0.5 pl-3 ${className}`}>
       <CollapsibleSection
         title={title}
-        toolName={toolName}
+        toolName={displayToolName(toolName)}
         open={defaultOpen}
         action={action}
         badge={badge}

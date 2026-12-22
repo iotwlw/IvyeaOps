@@ -13,19 +13,17 @@
  * 跑：node e2e/session-restore.mjs
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 
-const work = await mkdtemp(path.join(os.tmpdir(), "ivyea-restore-"));
-const outfile = path.join(work, "sessionRestore.mjs");
-const build = spawnSync("npx", ["esbuild", "src/lib/sessionRestore.ts", "--bundle", "--format=esm",
-                                `--outfile=${outfile}`],
-                        { cwd: path.resolve("."), encoding: "utf8" });
-if (build.status !== 0) throw new Error(build.stderr || build.stdout || "bundle failed");
-const { restoreSession } = await import(pathToFileURL(outfile).href);
+// 直接打包到内存，Windows 不需要经由 npx.cmd 启动子进程。
+const { outputFiles } = await build({
+  stdin: { contents: 'export * from "./src/lib/sessionRestore"; export * from "./src/lib/stepLabels";',
+           resolveDir: fileURLToPath(new URL("../", import.meta.url)) },
+  bundle: true, format: "esm", write: false,
+});
+const { restoreSession, stepFromEvent, mergeStep, displayToolName } =
+  await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 
 const step = (id, name, extra = {}) => ({
   type: "step", id, seq: 0, phase: "tool", name, status: "ok", ms: 120,
@@ -163,5 +161,53 @@ const detail = {
   assert.deepEqual(restoreSession({ messages: [] }).turns, []);
 }
 
-await rm(work, { recursive: true, force: true }).catch(() => {});
+// 旧会话与新工具调用都应可读。调用依据和参数保持原始值。
+{
+  const query = { query: "沟通偏好" };
+  const title = "Samz · 检索记忆";
+  const events = [
+    step("c1", "ivyea-ops.ivyea_memory_search", { args: query }),
+    step("c1", "mcp__ivyea-ops__ivyea_memory_search", { args: query }),
+    step("c1", "samz.samz_memory_search", { args: query }),
+    step("c1", "mcp__samz__samz_memory_search", { args: query }),
+    step("c1", "samz.ivyea_memory_search", { args: query }),
+    step("c1", "mcp__samz__ivyea_memory_search", { args: query }),
+    step("c1", "mcp_call_tool", { phase: "mcp", server: "ivyea-ops",
+                                 tool: "ivyea_memory_search", args: { arguments: query } }),
+    step("c1", "mcp_call_tool", { args: { server: "samz", tool: "samz_memory_search", arguments: query } }),
+  ];
+  for (const event of events) {
+    const live = stepFromEvent(event);
+    const history = restoreSession({ ...detail, steps: [event] }).turns[1].steps[0];
+    for (const row of [live, history]) {
+      assert.equal(row.title, title);
+      assert.equal(row.phase, "mcp");
+      assert.deepEqual(row.mcpLabel, { service: "Samz", action: "检索记忆" });
+      assert.equal(row.name, event.name);
+      assert.deepEqual(row.args, event.args);
+      assert.equal(row.detail, query.query);
+    }
+    if (event.name !== "mcp_call_tool") assert.equal(displayToolName(event.name), title);
+  }
+  const start = stepFromEvent({ ...events.at(-1), status: "running" });
+  const end = stepFromEvent(step("c1", "mcp_call_tool", { args: {}, ms: 34500 }));
+  const [merged] = mergeStep([start], end);
+  assert.equal(merged.title, title);
+  assert.equal(merged.detail, query.query);
+  assert.deepEqual(merged.args, start.args);
+  assert.equal(merged.ms, 34500);
+  assert.equal(merged.status, "ok");
+
+  for (const other of ["unrelated.ivyea_memory_search", "mcp__samz-extra__ivyea_memory_search", "memory_search"]) {
+    assert.equal(displayToolName(other), other);
+  }
+  const external = stepFromEvent(step("c2", "mcp_call_tool", {
+    server: "other", tool: "ivyea_memory_search", args: { arguments: query },
+  }));
+  assert.equal(external.title, "other · ivyea_memory_search");
+  assert.equal(external.detail, query.query);
+  assert.equal(stepFromEvent(step("c3", "ivyea_ops_call_tool", { tool: "market_report" })).phase, "board");
+  assert.equal(displayToolName("samz.ivyea_memory_save"), "Samz · 保存记忆");
+}
+
 process.stdout.write("session restore checks passed\n");

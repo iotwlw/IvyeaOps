@@ -56,7 +56,7 @@ def _url() -> str:
 
 _CAMEL_RE = re.compile(r"(?<!^)(?=[A-Z])")
 
-# 站点参数：VAmz 全仓库把英国写成 UK（领星、界面都是），Sorftime 只认 GB ——
+# 站点参数：Samz 全仓库把英国写成 UK（领星、界面都是），Sorftime 只认 GB ——
 # 传 UK 直接报 "An error occurred invoking …"（2026-12-02 实测），英国站的市场调研一直取不到数。
 _SITE_KEYS = ("amz_site", "keyword_support_site", "site", "amz_seller_site")
 _SITE_ALIASES = {"UK": "GB"}
@@ -346,7 +346,7 @@ async def _make_client():
                 "params": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {},
-                    "clientInfo": {"name": "VAmz", "version": "1.0"},
+                    "clientInfo": {"name": "Samz", "version": "1.0"},
                 },
             }
             resp = await asyncio.wait_for(

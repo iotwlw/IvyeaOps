@@ -26,7 +26,7 @@ LANES: List[Dict[str, str]] = [
 
 
 def _t(name: str, cron: str, when: str) -> Dict[str, str]:
-    return {"name": name, "cron": cron, "when": when, "prompt": f"（内置环节：{name}，由 VAmz 取数计算，不用提示词）"}
+    return {"name": name, "cron": cron, "when": when, "prompt": f"（内置环节：{name}，由 Samz 取数计算，不用提示词）"}
 
 
 # kind: schedule（定时跑的引擎）/ flag（内置开关）/ watch（常驻监控，只展示）/ neg（否词周清理）
@@ -92,7 +92,8 @@ def engine_for(task: Dict[str, Any]) -> str:
     p = str(task.get("prompt") or "").strip()
     old = _OLD_PROMPTS.get(task["name"], "")
     template = STEP_BY_ID[sid]["template"]["prompt"]
-    if p in (template, template.replace("VAmz", "IvyeaOps"), old, old + _OLD_TAIL):
+    if p in (template, template.replace("Samz", "VAmz"), template.replace("Samz", "IvyeaOps"),
+             old, old + _OLD_TAIL):
         return sid
     return ""
 

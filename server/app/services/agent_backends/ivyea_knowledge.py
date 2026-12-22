@@ -102,7 +102,7 @@ async def offline_stream(prompt: str, *, timeout: float) -> AsyncIterator[Knowle
     if not binary:
         raise AgentError(_ID, "没找到 ivyea 命令", kind="unavailable")
     perm = await asyncio.to_thread(permission_args, binary, write=False)
-    with tempfile.TemporaryDirectory(prefix="ivyea-knowledge-") as cwd:
+    with tempfile.TemporaryDirectory(prefix="samz-knowledge-") as cwd:
         run = CliRun(_ID, _LABEL, [binary, "chat", "-p", prompt, *perm], env=build_env(binary), cwd=cwd,
                      timeout=timeout)
         first = True

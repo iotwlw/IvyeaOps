@@ -1,6 +1,6 @@
-# VAmz CPU watchdog — fires Feishu alert on sustained high CPU.
+# Samz CPU watchdog — fires Feishu alert on sustained high CPU.
 # Configure thresholds & delivery in the web UI (系统配置 → CPU 报警 / 飞书通知).
-# Install: sudo cp deploy/dist/cron.d/ivyea-ops-cpu-alert /etc/cron.d/
+# Install: sudo cp deploy/dist/cron.d/samz-cpu-alert /etc/cron.d/
 #
 # Cron lines in /etc/cron.d/ need a user field (unlike `crontab -e`).
 
