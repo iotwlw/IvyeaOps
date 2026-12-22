@@ -2500,6 +2500,19 @@ export function installMockApi(): void {
         : full === "/selection/jobs" && post
         ? { ...selMeta(SEL_RUNNING), id: "selnew000001", title: body.name || body.node_id, status: "queued",
             steps: SEL_RUNNING.steps.map((st: any) => ({ ...st, status: "pending", note: "" })) }
+        // 产品优化流程用另一款商品测试新采集，已有项目 p-demo 仍然用于验证载入与切换。
+        : full === "/listing/projects" && post && body.asin === "B0DEMO0003"
+        ? { id: "p-flow-fail", asin: body.asin, scrape_available: true }
+        : full === "/listing/projects/p-flow-fail/scrape" && post
+        ? { id: "j-flow-fail", project_id: "p-flow-fail", kind: "scrape", status: "failed", error: "本次未采到商品" }
+        : full === "/listing/projects" && post && body.asin === "B0DEMO0002" && body.marketplace === "US"
+        ? { id: "p-flow", asin: body.asin, scrape_available: true }
+        : full === "/listing/projects/p-flow/scrape" && post
+        ? { id: "j-flow", project_id: "p-flow", kind: "scrape", status: "done", stage: "save",
+            progress: 1, message: "采集完成", done_count: 1, total: 1, created_at: now / 1000, updated_at: now / 1000 }
+        : full === "/listing/projects/p-flow" && !post
+        ? { id: "p-flow", asin: "B0DEMO0002", marketplace: "US", status: "scraped", created_at: now / 1000, updated_at: now / 1000,
+            scrape_data: JSON.stringify({ title: "户外壁灯样品", bullets: ["哑光外壳"], images: [], scrape_source: "native" }) }
         : /^\/listing\/projects\/p-demo\/uploaded-image\/[^/]+\/role$/.test(full) && post
         ? (() => {
             const name = decodeURIComponent(full.split("/")[5]);

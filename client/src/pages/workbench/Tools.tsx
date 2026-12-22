@@ -26,6 +26,7 @@ import {
 } from "../../api/client";
 import AdAuditPanel from "./AdAuditPanel";
 import DeepAnalysis from "./DeepAnalysis";
+import ProductWorkflows from "./workflows/ProductWorkflows";
 import SelectionPanel from "./selection/SelectionPanel";
 import DeepAnalysisPanel from "../../components/DeepAnalysisPanel";
 import { errText } from "../../lib/errText";
@@ -40,10 +41,11 @@ type PollState =
   | { kind: "failed"; jobId: string; data: AuditFull; error: string };
 
 export default function Tools() {
-  const confirm = useConfirm();
   return (
     <div className="tlx dsx-enter">
       <PageHeader title="分析工具" meta={<MetaItem>长任务在后台跑，可以切走，跑完的报告留在历史里</MetaItem>} />
+
+      <ProductWorkflows />
 
       {/* Primary tool: full-width ASIN audit */}
       <AsinAuditPanel />

@@ -28,8 +28,9 @@ export async function startHarness() {
     throw new Error(`${ORIGIN} 上已经有一个服务在跑（多半是别的目录留下的验证台），测出来不是这份代码。`
       + "关掉它，或者换个端口：HARNESS_PORT=5299 node e2e/<用例>.mjs");
   }
-  const vite = spawn("npx", ["vite", "--config", "vite.harness.config.ts", "--port", String(PORT), "--strictPort"],
-                     { cwd: path.resolve("."), stdio: ["ignore", "pipe", "pipe"] });
+  // 直接启动项目安装的 Vite，Windows 无需经过 npx.cmd，也能在退出时准确停止子进程。
+  const vite = spawn(process.execPath, [path.resolve("node_modules/vite/bin/vite.js"), "--config", "vite.harness.config.ts", "--port", String(PORT), "--strictPort"],
+                     { cwd: path.resolve("."), stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   let log = "";
   vite.stdout.on("data", (c) => { log += c.toString("utf8"); });
   vite.stderr.on("data", (c) => { log += c.toString("utf8"); });
