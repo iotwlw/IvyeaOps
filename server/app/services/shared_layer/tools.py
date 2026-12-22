@@ -36,6 +36,8 @@ class Tool:
     handler: Handler
     #: 分组，界面按组展示「这家 Agent 共享了什么」
     group: str
+    # 仅用于不改数据、不调用外部数据源的查询。read 权限本身不能保证这两点。
+    local_read_only: bool = False
 
 
 def _schema(props: Optional[dict] = None, required: Optional[list] = None) -> dict:
@@ -229,23 +231,23 @@ async def _datasource_call(args: dict) -> Any:
 
 _TOOLS: tuple[Tool, ...] = (
     Tool("samz_health", "Samz 版本与集成开关状态。用于确认连接是否正常。",
-         _schema(), "read", _health, "基础"),
+         _schema(), "read", _health, "基础", local_read_only=True),
     Tool("samz_ads_findings",
          "读取一次广告审计的结论：每条带证据（指标/数值/时间窗/来源）与带护栏的建议动作。job_id 来自 Samz 广告审计页。",
          _schema({"job_id": {"type": "string", "description": "广告审计任务 id"}}, ["job_id"]),
          "read", _ads_findings, "数据"),
     Tool("samz_knowledge_search", "检索本机亚马逊运营知识库（政策、打法、站点差异），返回带出处的条目。回答政策/规则类问题前先查这里。",
          _schema({"query": {"type": "string"}, "limit": {"type": "integer", "default": 8}}, ["query"]),
-         "read", _knowledge_search, "知识库"),
+         "read", _knowledge_search, "知识库", local_read_only=True),
     Tool("samz_knowledge_card", "读知识库里一张卡片的全文（card_id 来自 samz_knowledge_search 的结果）。",
-         _schema({"card_id": {"type": "string"}}, ["card_id"]), "read", _knowledge_card, "知识库"),
+         _schema({"card_id": {"type": "string"}}, ["card_id"]), "read", _knowledge_card, "知识库", local_read_only=True),
     Tool("samz_memory_search",
          "查用户的长期记忆（偏好、要求、项目背景、以前的结论）。这份记忆所有智能体共用，开始一件事之前先查一下有没有相关的。",
          _schema({"query": {"type": "string"}, "limit": {"type": "integer", "default": 8}}, ["query"]),
-         "read", _memory_search, "记忆"),
+         "read", _memory_search, "记忆", local_read_only=True),
     Tool("samz_memory_get", "读一条记忆的全文（category、name 来自 samz_memory_search）。",
          _schema({"name": {"type": "string"}, "category": {"type": "string"}}, ["name"]),
-         "read", _memory_get, "记忆"),
+         "read", _memory_get, "记忆", local_read_only=True),
     Tool("samz_memory_save",
          "把值得长期记住的事写进共享记忆（用户明确说「记住」、反复强调的要求、定下的决定）。"
          "category 取 user/feedback/project/reference/domain；replace=true 覆盖同名记忆。不要记一次性的、对话里的临时信息。",
@@ -257,12 +259,12 @@ _TOOLS: tuple[Tool, ...] = (
                   "replace": {"type": "boolean", "default": False}}, ["name", "content"]),
          "write", _memory_save, "记忆"),
     Tool("samz_skills_list", "列出可用的亚马逊运营技能（Skill 中心）。做一件专业的事之前先看有没有现成技能。",
-         _schema({"query": {"type": "string", "description": "按名称/描述过滤，可空"}}), "read", _skills_list, "技能"),
+         _schema({"query": {"type": "string", "description": "按名称/描述过滤，可空"}}), "read", _skills_list, "技能", local_read_only=True),
     Tool("samz_skill_read", "读一个技能的完整说明书（SKILL.md）和它附带的文件清单，然后照着做。",
-         _schema({"name": {"type": "string"}}, ["name"]), "read", _skill_read, "技能"),
+         _schema({"name": {"type": "string"}}, ["name"]), "read", _skill_read, "技能", local_read_only=True),
     Tool("samz_skill_file", "读技能附带的参考文件 / 模板 / 脚本（path 来自 samz_skill_read 的 files）。",
          _schema({"name": {"type": "string"}, "path": {"type": "string"}}, ["name", "path"]),
-         "read", _skill_file, "技能"),
+         "read", _skill_file, "技能", local_read_only=True),
     Tool("samz_keyword_research", "关键词调研：搜索量、竞争度、相关词与在架商品概况（走已配置的数据源）。",
          _schema({"keyword": {"type": "string"}, "marketplace": {"type": "string", "default": "US"}}, ["keyword"]),
          "read", _keyword_research, "数据"),
@@ -295,8 +297,15 @@ def resolve(name: str) -> Tool | None:
 
 def listed(scopes: set[str]) -> list[dict]:
     """``tools/list``：只列这个令牌调得动的。列一个必然 401 的工具，对面只会反复重试。"""
-    return [{"name": t.name, "description": t.description, "inputSchema": t.input_schema}
-            for t in TOOLS.values() if t.scope in scopes]
+    items = []
+    for tool in TOOLS.values():
+        if tool.scope not in scopes:
+            continue
+        item = {"name": tool.name, "description": tool.description, "inputSchema": tool.input_schema}
+        if tool.scope == "read" and tool.local_read_only:
+            item["annotations"] = {"readOnlyHint": True, "openWorldHint": False}
+        items.append(item)
+    return items
 
 
 def groups() -> dict[str, list[str]]:

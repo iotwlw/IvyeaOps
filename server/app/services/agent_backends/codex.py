@@ -103,6 +103,7 @@ def _config_file() -> Path:
 class _Events:
     def __init__(self) -> None:
         self.messages: list[str] = []
+        self._after_mcp = 0
         self.events: list[dict[str, Any]] = []
         self.error = ""
         self.thread_id = ""
@@ -129,6 +130,7 @@ class _Events:
                     self.messages.append(text)
                     return text
             elif kind == "mcp_tool_call":
+                self._after_mcp = len(self.messages)
                 self.events.append({"type": "tool_use", "name": f"{item.get('server')}.{item.get('tool')}",
                                     "input": item.get("arguments") or {}})
                 self.events.append({"type": "tool_result", "is_error": item.get("status") == "failed",
@@ -141,6 +143,11 @@ class _Events:
             err = ev.get("error") if isinstance(ev.get("error"), dict) else {}
             self.error = str(ev.get("message") or err.get("message") or "未知错误")
         return None
+
+    def task_text(self) -> str:
+        # 工具前的进度说明可能比实际答案长。仍保留正文较长、结尾只有一句话的报告。
+        candidates = self.messages[self._after_mcp:] or self.messages
+        return max(candidates, key=len, default="").strip()
 
     def raise_if_failed(self, run: CliRun) -> None:
         if self.error:
@@ -265,8 +272,7 @@ class CodexBackend:
         finally:
             if own is not None:
                 own.cleanup()
-        text = max(ev.messages or [""], key=len).strip()
-        return TaskResult(text=text, session_id=ev.thread_id, events=ev.events)
+        return TaskResult(text=ev.task_text(), session_id=ev.thread_id, events=ev.events)
 
     # ── 共享层写进它自己的配置（SharedConfigurable）────────────────────────
     def shared_status(self, server: SharedServer) -> dict:

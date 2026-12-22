@@ -57,6 +57,23 @@ def test_read_token_lists_only_read_tools(api):
     assert names == read_only
 
 
+@pytest.mark.parametrize("scopes", [["read"], ["read", "write"]])
+def test_only_local_queries_advertise_read_only_hints(api, scopes):
+    client, tokens, _ = api
+    token = tokens.issue("工具标记", scopes=scopes)["token"]
+    entries = _rpc(client, "tools/list", token=token).json()["result"]["tools"]
+    local_queries = {
+        "samz_health", "samz_knowledge_search", "samz_knowledge_card",
+        "samz_memory_search", "samz_memory_get", "samz_skills_list",
+        "samz_skill_read", "samz_skill_file",
+    }
+    hints = {t["name"]: t["annotations"] for t in entries if "annotations" in t}
+    assert hints == {name: {"readOnlyHint": True, "openWorldHint": False} for name in local_queries}
+    names = {t["name"] for t in entries}
+    assert "samz_datasource_call" in names
+    assert ("samz_memory_save" in names) == ("write" in scopes)
+
+
 def test_write_scope_is_not_granted_by_default(api):
     """默认发出去的令牌不带 write —— 这条一旦松掉，一个用来做分析的令牌
     就顺带具备了改人家真实广告投放的能力。"""
