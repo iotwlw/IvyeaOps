@@ -12,7 +12,7 @@ from app.agents import overview as ov
 @pytest.fixture(autouse=True)
 def _home(monkeypatch, tmp_path):
     monkeypatch.setattr(ov.Path, "home", classmethod(lambda cls: tmp_path))
-    for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "CODEX_HOME"):
+    for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "CODEX_HOME", "IVYEA_OPS_CODEX_LOGIN_STATUS"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(ov, "find", lambda p: "/bin/" + p)
     monkeypatch.setattr(ov, "_version", lambda p: "1.2.3")
@@ -38,6 +38,28 @@ def test_codex_installed_is_not_logged_in(_home, auth, ready):
         (_home / ".codex" / "auth.json").write_text(auth, encoding="utf-8")
     st = ov.status("codex")
     assert st["ready"] is ready and st["fix"] == ("" if ready else "login")
+    assert "secret" not in json.dumps(st)
+
+
+@pytest.mark.parametrize("rc,message,ready", [
+    (0, "Logged in using ChatGPT", True), (1, "Logged in using ChatGPT", False),
+    (0, "Not logged in", False), (0, "Logged in using an API key - secret", False),
+])
+def test_codex_subscription_status_from_cli(monkeypatch, rc, message, ready):
+    from subprocess import CompletedProcess
+    from app.services.agent_backends import codex
+
+    monkeypatch.setenv("IVYEA_OPS_CODEX_LOGIN_STATUS", "1")
+    monkeypatch.setenv("OPENAI_API_KEY", "unused-secret")
+    monkeypatch.setattr(codex.locate, "find", lambda name: "test-codex")
+
+    def run(agent, label, binary, args, **kwargs):
+        assert binary == "test-codex" and args == ["login", "status"]
+        return CompletedProcess(args, rc, "", message + "\n")
+
+    monkeypatch.setattr(codex, "run_sync", run)
+    st = ov.status("codex")
+    assert st["ready"] is ready
     assert "secret" not in json.dumps(st)
 
 

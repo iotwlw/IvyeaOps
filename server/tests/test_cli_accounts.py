@@ -334,6 +334,29 @@ def fake_cli(tmp_path, monkeypatch):
     return p
 
 
+def test_device_login_strips_color_and_masks_code_on_error(home, monkeypatch):
+    # 用 Python 模拟带颜色的命令行输出，全程只在临时目录运行。
+    if os.name == "nt":
+        monkeypatch.setattr(sys, "platform", "win32")
+    adapter = codex_adapter.CodexAccounts()
+    url = "https://auth.openai.com/codex/device"
+    output = f"\x1b[4m{url}\x1b[0m\r\n\x1b[1;33mABCD-12XYZ\x1b[0m\r\nexpired"
+    script = f"import sys; print({output!r}, flush=True); sys.exit(1)"
+    monkeypatch.setattr(adapter, "login_argv", lambda binary: [binary, "-I", "-c", script])
+
+    async def go():
+        started = await login.start(adapter, sys.executable)
+        assert started["url"] == url
+        assert started["user_code"] == "ABCD-12XYZ"
+        with pytest.raises(ServiceError) as err:
+            await login.wait(started["login_id"])
+        assert "expired" in err.value.detail
+        assert "ABCD-12XYZ" not in err.value.detail
+        assert "\x1b" not in err.value.detail
+
+    _run(go())
+
+
 def test_web_login_adds_account_and_adopts_current(home, fake_cli):
     _set_live(home, A, "a1", "alice@example.com")
 

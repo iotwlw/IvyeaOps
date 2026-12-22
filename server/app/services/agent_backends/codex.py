@@ -44,6 +44,16 @@ _TOKEN_ENV = "IVYEA_OPS_MCP_TOKEN"
 
 def codex_account() -> dict:
     """只看有没有凭据和是哪种，不取值。"""
+    if os.environ.get("IVYEA_OPS_CODEX_LOGIN_STATUS") == "1":
+        # 命令行独立管理订阅时，以实际执行任务的程序为准，不读取服务账号的登录文件。
+        try:
+            result = run_sync("codex", "Codex", locate.find("codex") or "", ["login", "status"],
+                              allow=_ALLOW_ENV, timeout=10)
+        except AgentError:
+            return {"ok": False, "account": ""}
+        lines = (result.stdout + "\n" + result.stderr).splitlines()
+        ok = result.returncode == 0 and any(s.strip().lower() == "logged in using chatgpt" for s in lines)
+        return {"ok": ok, "account": "ChatGPT 账号" if ok else ""}
     if (os.environ.get("OPENAI_API_KEY") or "").strip():
         return {"ok": True, "account": "API Key"}
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")

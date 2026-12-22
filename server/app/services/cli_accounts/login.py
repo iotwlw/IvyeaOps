@@ -61,15 +61,16 @@ class Pending:
     reader: Optional[asyncio.Task] = None
 
     def text(self) -> str:
-        return "".join(self.out)
+        # 部分命令行即使设置了 NO_COLOR 也会给链接和设备码上色。拼完再清理，控制符可能跨块。
+        return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\a]*\a", "", "".join(self.out)).replace("\r", "\n")
 
 
 _pending: Dict[str, Pending] = {}
 
 
 def _clean_output(text: str) -> str:
-    """去掉终端控制符，只留最后几行给人看（链接里的一次性参数不往外带）。"""
-    text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\a]*\a", "", text).replace("\r", "\n")
+    """只留最后几行给人看，错误详情不回显一次性设备码或授权参数。"""
+    text = re.sub(r"(?<![A-Za-z0-9])[A-Z0-9]{4}-[A-Z0-9]{4,6}(?![A-Za-z0-9])", "[设备码已隐藏]", text)
     lines = [ln.strip() for ln in text.splitlines() if ln.strip() and "oauth/authorize" not in ln
              and not ln.strip().startswith("WARNING: proceeding")]
     return " ".join(lines[-3:])[:300]
