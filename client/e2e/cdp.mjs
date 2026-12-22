@@ -11,6 +11,20 @@
  * 实现而整条跑不起来，现在也用这里的 WsCDP —— **新用例不要再自己写一套**。
  */
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+function chromeExecutable() {
+  if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
+  if (process.platform === "win32") {
+    for (const root of [process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"], process.env.LOCALAPPDATA]) {
+      if (!root) continue;
+      const exe = path.join(root, "Google", "Chrome", "Application", "chrome.exe");
+      if (existsSync(exe)) return exe;
+    }
+  }
+  return "google-chrome";
+}
 
 export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -31,10 +45,11 @@ export class WsCDP {
 
   /** 起一个 headless Chrome 并连上它的浏览器级 CDP 端点。 */
   static async launch(args) {
-    const chrome = spawn("google-chrome", args, { stdio: ["ignore", "ignore", "pipe"] });
+    const chrome = spawn(chromeExecutable(), args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     let buf = "";
     const url = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`Chrome never printed a DevTools URL: ${buf.slice(-2000)}`)), 20_000);
+      chrome.once("error", (error) => { clearTimeout(timer); reject(error); });
       chrome.stderr.on("data", (chunk) => {
         buf += chunk.toString("utf8");
         const hit = buf.match(/ws:\/\/[^\s]+/);

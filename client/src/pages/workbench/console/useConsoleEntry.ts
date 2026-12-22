@@ -49,7 +49,9 @@ export function useConsoleEntry(opts: {
   useEffect(() => {
     if (embedded) return;      // 地址栏是页面那一份的，嵌入模式不掺和
     const sp = new URLSearchParams(location.search);
-    const q = sp.get("q");
+    // 工作流可能带店铺资料和整页文案。只接收本次跳转的草稿，避免写入网址和请求日志。
+    const draft = location.state?.workflowDraft;
+    const q = typeof draft === "string" && !sp.has("session") ? draft : sp.get("q");
     const skill = sp.get("skill");
     if (!q && !skill) return;
     setComposer((c) => ({ ...c, ...(q ? { text: q } : {}), ...(skill ? { skill } : {}) }));
