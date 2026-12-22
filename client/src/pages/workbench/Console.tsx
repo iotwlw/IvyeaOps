@@ -26,7 +26,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../App";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { ToastProvider, useToast } from "../../components/toast";
-import { sceneChips } from "../../lib/navRegistry";
+import { menuVisible, sceneChips } from "../../lib/navRegistry";
 import { useStickToBottom } from "../../lib/useStickToBottom";
 import SourceViewer from "../../components/console/SourceViewer";
 import FolderPicker from "../../components/console/FolderPicker";
@@ -155,6 +155,9 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
       onQueueRemove={followQueue.remove}
       onStop={stop}
       onAttach={attachments.attach}
+      allowPrompts={menuVisible(visibility, "prompts")}
+      allowAssets={menuVisible(visibility, "materials")}
+      docsFull={attachments.docsFull}
       busy={busy}
       attaching={attachments.attaching}
       skills={catalog.skills}

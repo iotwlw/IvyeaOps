@@ -9,8 +9,9 @@
 // 懒加载、主题启动顺序全都是真的，所以真实页面里长什么样，这里就长什么样。
 //
 // ⚠️ 只在 vite.harness.config.ts 这个入口里被引用，**不进产物包**。
-import axios from "axios";
+import axios, { type InternalAxiosRequestConfig } from "axios";
 import { api } from "../src/api/client";
+import { createLibraryMock } from "./library";
 // 选品分析：由 server 端真实引擎 + 测试样本跑出来的一份报告（harness/gen_selection_sample.py 生成），字段形状和后端一致。
 import SEL_SAMPLE from "./selection-sample.json";
 // 市场调研 / 打法推荐 / 深度分析：server 端真实统一报告引擎 + 录制的 Sorftime 返回跑出来的 9 份报告
@@ -2577,7 +2578,8 @@ export function installMockApi(): void {
   const lxErr = new URLSearchParams(location.search).get("lxerr") === "1";
   const anon = new URLSearchParams(location.search).get("as") === "anon";
 
-  const slowReply = async (config: { url?: string; baseURL?: string }) => {
+  const library = createLibraryMock(new URLSearchParams(location.search).get("library") === "empty");
+  const slowReply = async (config: InternalAxiosRequestConfig) => {
     const ms = delayFor((config.baseURL || "") + (config.url || ""));
     if (ms) await new Promise((r) => setTimeout(r, ms));
     const full = (config.baseURL || "/api").replace(/^\/api/, "") + (config.url || "");
@@ -2586,6 +2588,18 @@ export function installMockApi(): void {
       throw Object.assign(new Error("Request failed with status code 401"), {
         isAxiosError: true, response: { status: 401, data: { detail: "未登录" } },
       });
+    }
+    if (full.startsWith("/library/")) {
+      return { data: await library(full, config), status: 200, statusText: "OK", headers: {}, config };
+    }
+    // 验证从素材库带进来的文档，要能观察到原文件名和正文。
+    if (full === "/ivyea-agent/session-files" && config.data instanceof FormData) {
+      const file = config.data.get("file");
+      if (file instanceof File && /\.(txt|md|csv)$/i.test(file.name)) {
+        const text = await file.text();
+        const data = { ok: true, name: file.name, text, chars: text.length, truncated: false, warnings: [], url: "" };
+        return { data, status: 200, statusText: "OK", headers: {}, config };
+      }
     }
     if (lxOff || lxErr) {
       if (lxOff && full.startsWith("/cockpit/status")) {

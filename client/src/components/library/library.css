@@ -1,0 +1,78 @@
+/* 提示词与素材管理，两套主题共用工作台的控件和配色。 */
+.lib-page { display: flex; flex-direction: column; min-width: 0; }
+.lib-page small, .lib-dialog small, .lib-count { color: var(--x-ink-3); font-size: 12px; font-weight: 400; }
+.lib-filters, .lib-actions, .lib-card-head, .lib-row, .lib-dialog-head, .lib-name, .lib-picker-head {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+}
+.lib-filters { margin-bottom: 16px; flex-wrap: wrap; }
+.lib-filters select { max-width: 200px; }
+.lib-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.lib-more { display: flex; justify-content: center; margin-top: 14px; }
+.lib-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.lib-page .lib-card { min-width: 0; margin: 0; display: flex; flex-direction: column; }
+.lib-card > .dsx-card-bd { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.lib-card-head { justify-content: space-between; }
+.lib-card-head .dsx-pill { max-width: 42%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; display: block; }
+.lib-title {
+  min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--x-ink); font: inherit; font-size: 15px; font-weight: 600; background: none; border: 0; cursor: pointer;
+}
+.lib-title:hover { color: var(--x-brand); }
+.lib-excerpt {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere;
+  color: var(--x-ink-2); white-space: pre-wrap; font-size: 14px; line-height: 1.6; margin: 0;
+}
+.lib-card .lib-excerpt { flex: 1; min-height: 4.8em; }
+.lib-card .lib-actions { gap: 4px; border-top: 1px solid var(--x-line); padding-top: 10px; }
+.lib-card .lib-actions > :last-child { margin-left: auto; }
+.lib-thumb {
+  height: 152px; display: grid; place-items: center; background: var(--x-wash); width: 100%;
+  border-radius: var(--x-r-ctl); border: 0; padding: 0; overflow: hidden;
+}
+button.lib-thumb { cursor: zoom-in; }
+.lib-thumb .lib-image { width: 100%; height: 152px; object-fit: contain; }
+.lib-file-icon {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 500; gap: 6px; color: var(--x-ink-2);
+}
+.lib-dialog {
+  width: min(620px, 90vw); max-height: 86vh; margin: auto; padding: 0; color: var(--x-ink);
+  border: 1px solid var(--x-line); border-radius: 16px; background: var(--x-card); box-shadow: var(--x-shadow-pop);
+  font-family: var(--font); font-size: 14px; overscroll-behavior: contain;
+}
+.lib-dialog::backdrop { background: color-mix(in srgb, var(--x-ink) 30%, transparent); }
+.lib-dialog-head { padding: 14px 20px; justify-content: space-between; border-bottom: 1px solid var(--x-line); }
+.lib-dialog h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.lib-dialog-body { padding: 18px 20px; }
+.lib-form, .lib-form fieldset, .lib-field { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.lib-form fieldset { margin: 0; border: 0; padding: 0; }
+.lib-field { gap: 6px; font-size: 13px; font-weight: 500; }
+.lib-field .dsx-input { min-width: 0; width: 100%; font-weight: 400; }
+.lib-field textarea.dsx-input { height: min(26vh, 236px); min-height: 100px; resize: vertical; line-height: 1.6; padding: 10px; }
+.lib-field small { float: right; }
+.lib-form .lib-actions { justify-content: flex-end; }
+.lib-actions > small { margin-right: auto; }
+.lib-drop {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  border: 1px dashed var(--x-line-2); border-radius: var(--x-r-card); padding: 20px 14px;
+  text-align: center; background: var(--x-wash); color: var(--x-ink-2); line-height: 1.6;
+}
+.lib-drop:hover, .lib-drop:focus-within { border-color: var(--x-brand); background: var(--x-brand-soft); }
+.lib-drop input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.lib-queue { max-height: 22vh; overflow: auto; padding: 0; margin: 0; list-style: none; }
+.lib-queue li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 5px 0; overflow-wrap: anywhere; }
+.lib-queue [role="alert"] { display: block; color: var(--x-bad); font-size: 13px; }
+.lib-picker-head { margin-bottom: 16px; }
+.lib-picker-head a { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--x-brand); font-size: 13px; }
+.lib-dialog .lib-rows { max-height: 46vh; overflow-y: auto; }
+.lib-row { gap: 16px; padding: 14px 4px; border-top: 1px solid var(--x-line); }
+.lib-row > .lib-image, .lib-row > .lib-file-icon {
+  flex: none; object-fit: contain; height: 60px; width: 60px; border-radius: var(--x-r-ctl); background: var(--x-wash);
+}
+.lib-row > small { max-width: 125px; }
+.lib-summary { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lib-summary strong { font-weight: 600; }
+.lib-summary small { margin-left: 8px; }
+.lib-summary .lib-excerpt { margin-top: 4px; font-size: 13px; -webkit-line-clamp: 2; }
+@media (max-width: 1260px) { .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 930px) { .lib-grid { grid-template-columns: minmax(0, 1fr); } }

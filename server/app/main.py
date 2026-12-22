@@ -39,6 +39,7 @@ from app.routers import mail as mail_router
 from app.routers import automation as automation_router
 from app.routers import bi as bi_router
 from app.routers import listing as listing_router
+from app.routers import library as library_router
 from app.routers import image_translate as image_translate_router
 from app.routers import market as market_router
 from app.routers import playbook as playbook_router
@@ -740,6 +741,7 @@ app.include_router(mcp_tokens_router.router, prefix="/api/mcp-admin", tags=["mcp
 # 通知渠道与 AI 预算：改的是"这台机器往哪儿发请求"，只有管理员能动。
 app.include_router(notify_router.router, prefix="/api/notify", tags=["notify"])
 app.include_router(brain.router, prefix="/api/brain", tags=["brain"], dependencies=[Depends(require_module("brain"))])
+app.include_router(library_router.router, prefix="/api/library", tags=["library"])
 app.include_router(listing_router.router, prefix="/api/listing", tags=["listing"], dependencies=[Depends(require_module("listing"))])
 app.include_router(image_translate_router.router, prefix="/api/image-translate", tags=["image-translate"], dependencies=[Depends(require_module("image-translate"))])
 app.include_router(terminal.router, prefix="/api/terminal", tags=["terminal"], dependencies=[Depends(require_module("terminal"))])

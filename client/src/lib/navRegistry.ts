@@ -175,6 +175,14 @@ export const BOARDS: BoardEntry[] = [
     pathLabel: "~/知识库", ready: true,
   },
   {
+    to: "/prompts", icon: "tool-write", label: "提示词管理", desc: "整理和复用个人提示词",
+    group: "tools", legacySection: "知识", pathLabel: "~/提示词管理", ready: true,
+  },
+  {
+    to: "/materials", icon: "tool-files", label: "素材文件", desc: "管理图片、文档和其他素材",
+    group: "tools", legacySection: "知识", pathLabel: "~/素材文件", ready: true,
+  },
+  {
     to: "/terminal", icon: "terminal", label: "服务器终端", desc: "在网页里用命令行", group: "tools", legacySection: "系统",
     pathLabel: "~/服务器终端", persistent: true, ready: true,
   },

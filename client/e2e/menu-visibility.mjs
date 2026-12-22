@@ -40,4 +40,10 @@ assert.deepEqual(paths(nav.primaryItems(custom)), ["/automation"]);
 assert.deepEqual(boards(nav.classicSections(custom)), ["/market", "/brain"]);
 assert.deepEqual(boards(nav.toolSections(custom)), ["/market", "/brain"]);
 assert.deepEqual(nav.sceneChips(custom).map((s) => s.to), ["/market"]);
+for (const key of ["prompts", "materials"]) {
+  const access = member(key);
+  assert.deepEqual(boards(nav.classicSections(access)), ["/" + key]);
+  assert.deepEqual(boards(nav.toolSections(access)), ["/" + key]);
+  assert.equal(nav.landingPath(access), "/" + key);
+}
 console.log("菜单回归通过，共 " + keys.length + " 项");

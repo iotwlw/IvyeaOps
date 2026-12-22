@@ -9,7 +9,7 @@ DEFAULT_MENU_KEYS = ("console", "workspace")
 MENU_KEYS = (
     "console", "capabilities", "inbox", "approvals", "automation",
     "bi", "dashboard", "store", "market", "playbook", "keywords", "listing",
-    "image-translate", "tools", "brain", "terminal", "servmon", "agents",
+    "image-translate", "tools", "brain", "prompts", "materials", "terminal", "servmon", "agents",
     "workspace", "new-task", "pinned-tools", "theme", "appearance", "layout",
     "settings", "manual", "tour", "version",
 )

@@ -25,6 +25,7 @@ const KeywordStrategy = lazyRetry(() => import("./pages/workbench/KeywordStrateg
 const HubSettings = lazyRetry(() => import("./pages/workbench/HubSettings"));
 const Users = lazyRetry(() => import("./pages/workbench/Users"));
 const ImageTranslate = lazyRetry(() => import("./pages/workbench/ImageTranslate"));
+const Library = lazyRetry(() => import("./pages/workbench/Library"));
 const LingXingRedirect = lazyRetry(() => import("./pages/workbench/LingXingRedirect"));
 const Console = lazyRetry(() => import("./pages/workbench/Console"));
 const Capabilities = lazyRetry(() => import("./pages/workbench/Capabilities"));
@@ -264,6 +265,8 @@ export default function App() {
                 老书签不 404，送回驾驶舱。 */}
             <Route path="news" element={<Navigate to="/dashboard" replace />} />
             <Route path="brain" element={<Brain />} />
+            <Route path="prompts" element={<Library key="prompts" kind="prompts" />} />
+            <Route path="materials" element={<Library key="materials" kind="materials" />} />
             <Route path="agents" element={<Agents />} />
             <Route path="listing" element={<ListingWorkbench />} />
             <Route path="freight" element={<Navigate to="/dashboard" replace />} />

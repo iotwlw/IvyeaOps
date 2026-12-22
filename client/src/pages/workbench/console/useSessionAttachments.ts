@@ -15,10 +15,10 @@ const MAX_DOCS = 4;
 
 export function useSessionAttachments(notify: Notify, insightJobId: string) {
   const [docs, setDocs] = useState<ComposerDoc[]>([]);
-  const [attaching, setAttaching] = useState(false);
+  const [pending, setPending] = useState(0);
 
   const attach = useCallback(async (file: File) => {
-    setAttaching(true);
+    setPending((n) => n + 1);
     try {
       const got = await ivyeaSessionFile(file);
       setDocs((prev) => (prev.length >= MAX_DOCS
@@ -27,7 +27,7 @@ export function useSessionAttachments(notify: Notify, insightJobId: string) {
     } catch (e: any) {
       notify("error", errText(e, "读取文件失败"));
     } finally {
-      setAttaching(false);
+      setPending((n) => n - 1);
     }
   }, [notify]);
 
@@ -62,5 +62,5 @@ export function useSessionAttachments(notify: Notify, insightJobId: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return { docs, setDocs, attaching, attach, toKnowledge };
+  return { docs, setDocs, docsFull: docs.length >= MAX_DOCS, attaching: pending > 0, attach, toKnowledge };
 }

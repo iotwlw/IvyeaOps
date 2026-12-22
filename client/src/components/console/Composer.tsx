@@ -6,8 +6,9 @@
  * （workspace / plan_mode+approval / skill / model），选了就真的按那个跑 ——
  * 包括最右那枚模型芯片：它下发 payload.model，只对这条会话生效。
  */
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import Icon from "../Icon";
+import { useToast } from "../toast";
 import ChipMenu from "./ChipMenu";
 import {
   APPROVAL_MODES,
@@ -20,6 +21,9 @@ import type { ConsolePreset } from "../../api/consoleSessions";
 import type { IvyeaSkillInfo } from "../../api/ivyeaAgentAdmin";
 import ModelPicker from "./ModelPicker";
 import { openLightbox } from "../../lib/lightbox";
+import { lazyRetry } from "../../lib/lazyRetry";
+
+const LibraryPicker = lazyRetry(() => import("../library/LibraryPicker"));
 
 /** `@` 引用的一条：把知识库里的东西真的带进本轮，而不只是在文字里提一嘴。 */
 /**
@@ -78,6 +82,9 @@ export default function Composer({
   onStop,
   stopping,
   onAttach,
+  allowPrompts,
+  allowAssets,
+  docsFull,
   busy,
   queue = [],
   onQueueRemove,
@@ -121,6 +128,9 @@ export default function Composer({
   /** 正在请求 agent 停这一轮 —— 按钮转成等待态，防连点。 */
   stopping?: boolean;
   onAttach?: (file: File) => void;
+  allowPrompts: boolean;
+  allowAssets: boolean;
+  docsFull: boolean;
   busy?: boolean;
   /** 已经说出去、但还没被这一轮读到的追加指令。 */
   queue?: { id: string; text: string; state: "sending" | "injected" | "queued" }[];
@@ -143,7 +153,7 @@ export default function Composer({
   onNewTask?: () => void;
   /** 待发送的图片（data URI）。粘贴/拖入即入列，发送时由任务台读成文字带下去。 */
   images?: string[];
-  onImagesChange?: (next: string[]) => void;
+  onImagesChange?: React.Dispatch<React.SetStateAction<string[]>>;
   /**
    * 这一轮要带下去的**会话附件**（文档）。只属于这次对话，**没有进知识库**。
    *
@@ -180,6 +190,15 @@ export default function Composer({
 }) {
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const notify = useToast();
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [pendingImages, setPendingImages] = useState(0);
+  const readingFiles = attaching || pendingImages > 0;
+  const libraryLabel = allowPrompts ? (allowAssets ? "选用提示词或素材" : "选用提示词") : "选用素材";
+  const closeLibrary = () => {
+    setLibraryOpen(false);
+    requestAnimationFrame(() => taRef.current?.focus());
+  };
   /** `/model` 命令用它叫开模型面板 —— 计数变化即触发，不必把 open 提上来。 */
   const [modelOpen, setModelOpen] = useState(0);
 
@@ -335,6 +354,8 @@ export default function Composer({
   const canFollowUp = Boolean(busy && onFollowUp);
 
   const submit = () => {
+    // 选完素材后，等图片读完、文档抽取完成再发送，避免只发出草稿。
+    if (readingFiles) return;
     const text = value.text.trim();
     if (!text) return;
     if (busy) {
@@ -385,13 +406,16 @@ export default function Composer({
     const pics = files.filter((f) => f.type.startsWith("image/"));
     if (!pics.length) return;
     const room = MAX_IMAGES - images.length;
-    Promise.all(pics.slice(0, Math.max(0, room)).map((f) => new Promise<string>((res, rej) => {
+    if (room <= 0) return;
+    setPendingImages((n) => n + 1);
+    Promise.all(pics.slice(0, room).map((f) => new Promise<string>((res, rej) => {
       const r = new FileReader();
       r.onload = () => res(String(r.result || ""));
       r.onerror = rej;
       r.readAsDataURL(f);
-    }))).then((uris) => onImagesChange([...images, ...uris.filter(Boolean)]))
-      .catch(() => void 0);
+    }))).then((uris) => onImagesChange((prev) => [...prev, ...uris.filter(Boolean)].slice(0, MAX_IMAGES)))
+      .catch(() => notify("error", "读取图片失败，请重新选择"))
+      .finally(() => setPendingImages((n) => n - 1));
   };
 
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -410,22 +434,16 @@ export default function Composer({
     }
   };
 
-  /**
-   * 「+」按钮选中的文件。**图片和文档走的是两条完全不同的路**：
-   *   · 图片 → 和粘贴/拖拽同一条视觉链路（读成 data URI 进本轮消息，模型真的看得见）
-   *   · 其余 → 知识库（落盘 + 索引，之后可以问它的内容）
-   *
-   * 此前这里不分流，一律塞知识库，于是"传张截图问这是什么"变成了：模型只拿到一个
-   * 文件名，然后拿着这个名字在磁盘上翻半天、翻不到，最后老实说"我看不见这张图"
-   * （真实会话 20260818-175009 就这么烧掉了 34 步）。选图和粘贴图是同一个意图，
-   * 不该因为走了哪个入口而拿到两种结果。
-   */
-  const pickFile = (e: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+  // 本地文件与库里的素材共用入口。图片交给视觉链路，文档仅作本轮附件。
+  const addFiles = (files: File[]) => {
     const pics = files.filter((f) => f.type.startsWith("image/"));
     const docs = files.filter((f) => !f.type.startsWith("image/"));
     if (pics.length) addImageFiles(pics);
     if (onAttach) for (const f of docs) onAttach(f);
+  };
+
+  const pickFile = (e: ChangeEvent<HTMLInputElement>) => {
+    addFiles(Array.from(e.target.files || []));
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -562,11 +580,42 @@ export default function Composer({
             className="cc-chip cc-chip-icon"
             title="选图片就直接给我看（和粘贴一样），选文档就带进这轮对话；想长期留着再点附件上的「收进知识库」"
             onClick={() => fileRef.current?.click()}
-            disabled={!onAttach || attaching}
+            disabled={!onAttach || readingFiles}
           >
-            {attaching ? <span className="spin" /> : <Icon name="attach" size={15} />}
+            {readingFiles ? <span className="spin" /> : <Icon name="attach" size={15} />}
           </button>
           <input ref={fileRef} type="file" multiple style={{ display: "none" }} onChange={pickFile} />
+          {(allowPrompts || allowAssets) && (
+            <button
+              type="button"
+              className="cc-chip cc-chip-icon cc-chip-library"
+              title={libraryLabel}
+              aria-label={libraryLabel}
+              aria-haspopup="dialog"
+              aria-expanded={libraryOpen}
+              onClick={() => setLibraryOpen(true)}
+            >
+              <Icon name="manual" size={16} />
+            </button>
+          )}
+          {libraryOpen && (allowPrompts || allowAssets) && (
+            <Suspense fallback={<span className="spin" />}>
+              <LibraryPicker
+                allowPrompts={allowPrompts}
+                allowAssets={allowAssets}
+                imagesFull={images.length >= MAX_IMAGES}
+                docsFull={docsFull}
+                busy={Boolean(busy || readingFiles)}
+                onInsert={(content) => {
+                  const draft = value.text;
+                  onChange({ text: draft + (draft && !draft.endsWith("\n") ? "\n" : "") + content });
+                  closeLibrary();
+                }}
+                onAttach={(file) => { addFiles([file]); closeLibrary(); }}
+                onClose={closeLibrary}
+              />
+            </Suspense>
+          )}
 
           <ChipMenu
             className="cc-chip-ws"
@@ -651,8 +700,8 @@ export default function Composer({
             type="button"
             className={"cc-send" + (canFollowUp ? " cc-send-followup" : "")}
             onClick={submit}
-            disabled={(busy && !canFollowUp) || !value.text.trim()}
-            title={canFollowUp ? "追加给正在跑的这一轮（Enter）" : "发送（Enter）"}
+            disabled={readingFiles || (busy && !canFollowUp) || !value.text.trim()}
+            title={readingFiles ? "正在读取附件" : canFollowUp ? "追加给正在跑的这一轮（Enter）" : "发送（Enter）"}
           >
             <Icon name="send" size={17} strokeWidth={2.4} />
           </button>
