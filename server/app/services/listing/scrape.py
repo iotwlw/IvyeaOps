@@ -1,6 +1,4 @@
-"""ASIN 采集：本机 curl 直连 Amazon（主路径）→ 本机无头浏览器兜底 →
-sorftime 单图兜底。整条链**零 Docker、零外部服务**，采集以后台 job 形式运行，
-进度实时可见。
+"""ASIN 采集：工作台扩展回传商品信息，或启动服务器采集任务（直连 → 无头浏览器 → Sorftime）。
 
 历史：这里曾把 amazon-image-workflow（一套 docker-compose 应用）当兜底采集服务，
 用户为此得先装 Docker Desktop。看过它的实现后拆掉了 —— 它的免费路径就是同一份
@@ -14,15 +12,88 @@ import logging
 import os
 import re
 import sys
+import time
+from contextlib import closing
 from pathlib import Path
-from typing import Optional
+from typing import Annotated, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.errors import ServiceError
 
-from .common import project_row, update_project
+from .common import _db, project_row, update_project
 from .jobs import JobHandle, start_job
 
 logger = logging.getLogger("ivyea.services.listing.scrape")
+
+# 用户资料和上传图的角色独立于采集来源，重新采集时一并保留。
+_PROJECT_FIELDS = ("manual", "uploaded_images", "product_truth_roles",
+                   "white_product_source", "white_product_source_check")
+
+# 这些地址后续可能由服务端下载。只接收 Amazon 原图路径，唯一允许的编码是图片标识里的加号。
+_EXTENSION_IMAGE = (
+    r"^https://(?:m\.media-amazon\.com|images-(?:na|eu|fe)\.ssl-images-amazon\.com)"
+    r"/images/I/(?:[a-zA-Z0-9+_-]|%2[Bb]){1,256}\.(?i:jpe?g|png|webp)$"
+)
+
+
+class ExtensionScrapeReq(BaseModel):
+    """扩展只回传公开的商品字段，不能直接提交项目内部的 scrape_data。"""
+
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    asin: str = Field(pattern=r"^[A-Z0-9]{10}$")
+    marketplace: Literal["US", "UK", "DE", "FR", "CA", "JP", "ES", "IT", "MX", "AU"]
+    title: str = Field(min_length=1, max_length=1000)
+    brand: str = Field(default="", max_length=300)
+    price: str = Field(default="", max_length=100)
+    rating: str = Field(default="", max_length=100)
+    review_count: str = Field(default="", max_length=100)
+    description: str = Field(default="", max_length=16000)
+    bullets: list[Annotated[str, Field(min_length=1, max_length=3000)]] = Field(default_factory=list, max_length=5)
+    images: list[Annotated[str, Field(pattern=_EXTENSION_IMAGE, max_length=320)]] = Field(default_factory=list, max_length=7)
+
+    @field_validator("asin", "marketplace", mode="before")
+    @classmethod
+    def normalize_code(cls, value):
+        if isinstance(value, str) and value.strip().isascii():
+            return value.strip().upper()
+        return value
+
+
+def save_extension_scrape(project_id: str, body: ExtensionScrapeReq) -> dict:
+    """在同一事务内核对项目、检查服务器采集状态并合并最新的手填资料。"""
+    with closing(_db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT asin, marketplace, scrape_data FROM listing_projects WHERE id = ?",
+                           (project_id,)).fetchone()
+        if not row:
+            raise ServiceError(404, "项目不存在")
+        if (row["asin"].strip().upper() != body.asin
+                or (row["marketplace"] or "").strip().upper() != body.marketplace):
+            raise ServiceError(409, "页面 ASIN 或站点与项目不一致，未写入")
+        if conn.execute("SELECT 1 FROM listing_jobs WHERE project_id=? AND kind='scrape' AND status='running'",
+                        (project_id,)).fetchone():
+            raise ServiceError(409, "服务器正在采集该项目，请完成后再试")
+        try:
+            previous = json.loads(row["scrape_data"] or "{}")
+        except json.JSONDecodeError as exc:
+            raise ServiceError(409, "无法读取原有项目资料，未写入") from exc
+        if not isinstance(previous, dict):
+            raise ServiceError(409, "无法读取原有项目资料，未写入")
+
+        images = list(dict.fromkeys(body.images))
+        data = body.model_dump(exclude={"images"})
+        data.update(scrape_source="extension", reference_images=images, imageUrls=images,
+                    full_images_available=len(images) >= 2, scrape_notes=[])
+        data.update({key: previous[key] for key in _PROJECT_FIELDS if key in previous})
+        # title 等列可能是已生成的文案，采集标题只写入 scrape_data，保留后续步骤的状态。
+        conn.execute(
+            "UPDATE listing_projects SET scrape_data=?, updated_at=?, "
+            "status=CASE WHEN status='created' THEN 'scraped' ELSE status END WHERE id=?",
+            (json.dumps(data, ensure_ascii=False), time.time(), project_id),
+        )
+    return {"ok": True}
 
 
 # ─── Native Amazon scrape (no Docker) ──────────────────────────────────────────
@@ -435,7 +506,7 @@ async def run_scrape(project_id: str, handle: Optional[JobHandle] = None) -> dic
             previous = json.loads(prev_row["scrape_data"])
         except Exception:
             previous = {}
-    for keep in ("manual", "uploaded_images", "white_product_source", "white_product_source_check"):
+    for keep in _PROJECT_FIELDS:
         if keep in previous and keep not in data:
             data[keep] = previous[keep]
     update_project(project_id, scrape_data=json.dumps(data, ensure_ascii=False), status="scraped")

@@ -66,17 +66,17 @@ function WorkbenchInner() {
   const stepRunning: Record<StepKey, boolean> = useMemo(() => {
     const anyRender = Object.values(renderJobs).some((j) => j.status === "running");
     return {
-      product: STEP_JOBS.product.some((k) => jobs[k]?.status === "running"),
+      product: (!!activeId && state.readingId === activeId) || STEP_JOBS.product.some((k) => jobs[k]?.status === "running"),
       copy: STEP_JOBS.copy.some((k) => jobs[k]?.status === "running"),
       visual: STEP_JOBS.visual.some((k) => jobs[k]?.status === "running") || anyRender,
       delivery: false,
     };
-  }, [jobs, renderJobs]);
+  }, [jobs, renderJobs, activeId, state.readingId]);
 
   return (
     <div className="lsx dsx-enter">
       <PageHeader title="Listing 工作台"
-        meta={<MetaItem>从产品事实到文案、套图和交付，任务在后台跑，可以随时离开</MetaItem>}
+        meta={<MetaItem>从产品事实到文案、套图和交付。插件读取期间请保持工作台打开</MetaItem>}
         actions={project && (
           <div className="lsx-ctx">
             <Flag code={project.marketplace || "US"} />
@@ -89,7 +89,13 @@ function WorkbenchInner() {
           projects={projects}
           activeId={activeId}
           onSelect={state.setActiveId}
-          onCreate={state.createProject}
+          extensionReady={state.extensionReady}
+          readingId={state.readingId}
+          onCreate={async (...args) => {
+            const created = await state.createProject(...args);
+            if (created) setStep("product");
+            return created;
+          }}
           onDelete={state.removeProject}
         />
 
@@ -97,7 +103,7 @@ function WorkbenchInner() {
           {!activeId ? (
             <Card>
               <EmptyState icon="listing" title="开始一个 Listing 项目"
-                desc="在左侧输入 ASIN 新建项目。采集、AI 分析、文案与整套视觉都会围绕这个项目沉淀，全部后台执行、随时恢复。" />
+                desc="在左侧选择站点并输入 ASIN。连接 Chrome 插件后，新建时会自动读取 Amazon 商品详情。" />
             </Card>
           ) : projectLoading || !project ? (
             <div className="card wb-enter lst-loading" aria-busy="true" aria-live="polite">

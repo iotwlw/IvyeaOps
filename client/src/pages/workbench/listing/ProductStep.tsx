@@ -1,7 +1,7 @@
 // 第一步：素材与洞察 —— 采集(后台job) + 产品信息(自动保存) + 素材图 + AI 分析(后台job)。
 import { useRef, useState } from "react";
 import {
-  Check, CloudDownload, ImagePlus, Loader2, RefreshCw, Sparkles, X,
+  Check, CloudDownload, ImagePlus, Loader2, Puzzle, RefreshCw, Sparkles, X,
 } from "lucide-react";
 import JobProgress from "./JobProgress";
 import type { ListingState } from "./useListingProject";
@@ -32,6 +32,8 @@ export default function ProductStep({ state }: { state: ListingState }) {
 
   const scraping = jobs.scrape?.status === "running";
   const analyzing = jobs.analyze?.status === "running";
+  const reading = !!state.activeId && state.readingId === state.activeId;
+  const pendingEdit = saveState === "dirty" || saveState === "saving" || saveState === "error";
   const { summary, data } = scrape;
 
   async function handleUpload(files: FileList | File[]) {
@@ -56,15 +58,26 @@ export default function ProductStep({ state }: { state: ListingState }) {
         <div className="lst-section-head">
           <div>
             <h3>ASIN 采集</h3>
+            {reading && <p role="status">正在通过 Chrome 插件读取商品详情，请保持工作台打开…</p>}
           </div>
           <div className="lst-section-actions">
-            <button className="lst-btn primary" onClick={() => void runScrape()} disabled={scraping}>
+            {state.extensionReady && (
+              <button className="lst-btn primary" onClick={state.readDetail}
+                title={pendingEdit ? "请等待产品信息保存成功" : "通过当前 Chrome 打开 Amazon 详情页"}
+                disabled={!!state.readingId || scraping || pendingEdit || uploading}>
+                {reading ? <Loader2 size={12} className="spin" /> : <Puzzle size={12} />}
+                {reading ? "读取中" : "插件读取详情"}
+              </button>
+            )}
+            <button className={state.extensionReady ? "lst-btn" : "lst-btn primary"} onClick={() => void runScrape()} disabled={scraping || reading}
+              title="服务器采集，可能使用 Sorftime 额度">
               {scraping ? <Loader2 size={12} className="spin" /> : <CloudDownload size={12} />}
-              {data ? "重新采集" : "采集 ASIN 数据"}
+              {state.extensionReady ? "服务器采集" : data ? "重新采集" : "采集 ASIN 数据"}
             </button>
           </div>
         </div>
-        <JobProgress job={jobs.scrape} onRetry={() => void runScrape()} />
+        {!reading && <JobProgress job={jobs.scrape} onRetry={() => void runScrape()} />}
+        {state.readError && !scraping && <div className="lst-callout warn" role="alert">{state.readError}</div>}
         {data && !scraping && (
           <div className="lst-scrape-result">
             <div className="lst-tag-row">
@@ -72,7 +85,12 @@ export default function ProductStep({ state }: { state: ListingState }) {
               <span className="tag tg">五点 {summary.bullets.length}</span>
               <span className="tag tg">图片 {summary.images.length}</span>
               {summary.description && <span className="tag tg">描述 1</span>}
-              {summary.source && <span className="tag">来源 {summary.source}</span>}
+              {summary.source && <span className="tag">来源 {summary.source === "extension" ? "Chrome 插件" : summary.source}</span>}
+              {summary.source === "extension" && [
+                ["品牌", data.brand], ["价格", data.price], ["评分", data.rating], ["评价", data.review_count],
+              ].map(([label, value]) => typeof value === "string" && value && (
+                <span className="tag" key={String(label)}>{String(label)} {value}</span>
+              ))}
             </div>
             {summary.source === "sorftime" && summary.images.length > 1 && summary.notes.length > 0 && (
               <div className="lst-callout">
@@ -112,8 +130,8 @@ export default function ProductStep({ state }: { state: ListingState }) {
             )}
           </div>
         )}
-        {!data && !scraping && (
-          <div className="lst-empty-hint">还没有采集结果。点「采集 ASIN 数据」，或直接在下方手动填写产品信息。</div>
+        {!data && !scraping && !reading && (
+          <div className="lst-empty-hint">还没有采集结果。点「{state.extensionReady ? "插件读取详情" : "采集 ASIN 数据"}」，或直接在下方手动填写产品信息。</div>
         )}
       </section>
 
@@ -129,23 +147,23 @@ export default function ProductStep({ state }: { state: ListingState }) {
         <div className="lst-form-grid">
           <label>
             <span>产品名称</span>
-            <textarea rows={2} value={productInfo.product_name}
+            <textarea rows={2} readOnly={reading} value={productInfo.product_name}
               onChange={(e) => setProductInfo({ product_name: e.target.value })} />
           </label>
           <label>
             <span>目标受众</span>
-            <textarea rows={2} value={productInfo.target_audience}
+            <textarea rows={2} readOnly={reading} value={productInfo.target_audience}
               onChange={(e) => setProductInfo({ target_audience: e.target.value })}
               placeholder="例如：注重收纳效率的北美家庭主妇" />
           </label>
           <label>
             <span>核心卖点（每行一条）</span>
-            <textarea rows={3} value={productInfo.selling_points}
+            <textarea rows={3} readOnly={reading} value={productInfo.selling_points}
               onChange={(e) => setProductInfo({ selling_points: e.target.value })} />
           </label>
           <label>
             <span>产品描述</span>
-            <textarea rows={3} value={productInfo.description}
+            <textarea rows={3} readOnly={reading} value={productInfo.description}
               onChange={(e) => setProductInfo({ description: e.target.value })} />
           </label>
         </div>
@@ -200,7 +218,7 @@ export default function ProductStep({ state }: { state: ListingState }) {
             <p>视觉分析全部图片 + 技能增强的结构化分析（USP / 人群 / 场景 / 关键词 / 图片策略）。</p>
           </div>
           <div className="lst-section-actions">
-            <button className="lst-btn" onClick={() => void runAnalyze()} disabled={analyzing}>
+            <button className="lst-btn" onClick={() => void runAnalyze()} disabled={analyzing || reading}>
               {analyzing ? <Loader2 size={12} className="spin" /> : analysis.text ? <RefreshCw size={12} /> : <Sparkles size={12} />}
               {analysis.text ? "重新分析" : "开始 AI 分析"}
             </button>

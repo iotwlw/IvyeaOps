@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../../../api/listing";
 import { messageOf } from "../../../api/listing";
+import { detectExtension, readExtensionDetail } from "./extension/reader";
 import type {
   CopyResult, CreativeSets, Job, Plan, ProductInfo, ProjectDetail,
   ProjectSummary, RefImages, ScrapeSummary, ToastTone,
@@ -77,7 +78,11 @@ export interface ListingState {
   refreshProjects: () => Promise<void>;
   refreshProject: () => Promise<void>;
   refreshRefs: () => Promise<void>;
-  createProject: (asin: string, marketplace: string) => Promise<void>;
+  createProject: (asin: string, marketplace: string, autoRead: boolean) => Promise<boolean>;
+  extensionReady: boolean | null;
+  readingId: string | null;
+  readError: string;
+  readDetail: () => void;
   removeProject: (id: string) => Promise<void>;
   runScrape: () => Promise<void>;
   runAnalyze: () => Promise<void>;
@@ -116,6 +121,21 @@ export function useListingProject(notify: (tone: ToastTone, text: string) => voi
   infoRef.current = productInfo;
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
+  const [extensionReady, setExtensionReady] = useState<boolean | null>(null);
+  const [readingId, setReadingId] = useState<string | null>(null);
+  const [readFailure, setReadFailure] = useState<{ id: string; message: string } | null>(null);
+
+  useEffect(() => {
+    let check = 0;
+    const probe = async () => {
+      const current = ++check;
+      const available = await detectExtension();
+      if (current === check) setExtensionReady(available);
+    };
+    void probe();
+    window.addEventListener("focus", probe);
+    return () => { ++check; window.removeEventListener("focus", probe); };
+  }, []);
 
   // ── 数据加载 ────────────────────────────────────────────────────────────────
 
@@ -345,16 +365,43 @@ export function useListingProject(notify: (tone: ToastTone, text: string) => voi
 
   // ── 动作 ────────────────────────────────────────────────────────────────────
 
-  const createProjectAction = useCallback(async (asin: string, marketplace: string) => {
+  const readProject = useCallback(async (id: string, asin: string, marketplace: string) => {
+    setReadingId(id);
+    setReadFailure(null);
     try {
-      const res = await api.createProject(asin.trim(), marketplace);
+      const detail = await readExtensionDetail(asin.trim().toUpperCase(), marketplace.toUpperCase());
+      // 始终写入请求发起时的项目，允许等待 Amazon 加载时切换项目。
+      await api.saveExtensionDetail(id, detail);
+      if (activeRef.current === id) {
+        setJobs(({ scrape: _old, ...other }) => other);
+        await Promise.all([refreshProject(), refreshRefs()]);
+      }
+      await refreshProjects();
+      notifyRef.current("success", `${asin} 的商品详情已保存`);
+    } catch (error) {
+      const message = messageOf(error);
+      setReadFailure({ id, message });
+      notifyRef.current("error", `${asin} 读取失败：${message}`);
+      setExtensionReady(await detectExtension());
+    } finally {
+      setReadingId(null);
+    }
+  }, [refreshProject, refreshProjects, refreshRefs]);
+
+  const createProjectAction = useCallback(async (input: string, marketplace: string, autoRead: boolean) => {
+    const asin = input.trim().toUpperCase();
+    try {
+      const res = await api.createProject(asin, marketplace);
       await refreshProjects();
       setActiveId(res.id);
-      notifyRef.current("success", "项目已创建");
+      if (autoRead) void readProject(res.id, asin, marketplace);
+      else notifyRef.current("success", "项目已创建");
+      return true;
     } catch (error) {
       notifyRef.current("error", `创建失败：${messageOf(error)}`);
+      return false;
     }
-  }, [refreshProjects]);
+  }, [refreshProjects, readProject]);
 
   const removeProject = useCallback(async (id: string) => {
     try {
@@ -377,7 +424,10 @@ export function useListingProject(notify: (tone: ToastTone, text: string) => voi
 
   const runScrape = useCallback(async () => {
     const id = activeRef.current;
-    if (id) await startAction(() => api.startScrape(id), "采集");
+    if (id) {
+      setReadFailure((failure) => failure?.id === id ? null : failure);
+      await startAction(() => api.startScrape(id), "采集");
+    }
   }, [startAction]);
 
   const runAnalyze = useCallback(async () => {
@@ -477,6 +527,10 @@ export function useListingProject(notify: (tone: ToastTone, text: string) => voi
     creativeSets, refImages, productInfo, saveState, jobs, renderJobs,
     setActiveId, setProductInfo, refreshProjects, refreshProject, refreshRefs,
     createProject: createProjectAction, removeProject,
+    extensionReady, readingId, readError: readFailure?.id === activeId ? readFailure.message : "",
+    readDetail: () => {
+      if (project && project.id === activeId && !readingId) void readProject(project.id, project.asin, project.marketplace);
+    },
     runScrape, runAnalyze, runCopy, runPlan, runRenderImage, runRenderSet,
     runReviewSet, applyPlan, persistPlan, uploadRefs, deleteRef, setRefRole,
   };

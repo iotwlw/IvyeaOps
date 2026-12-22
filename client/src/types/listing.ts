@@ -45,6 +45,19 @@ export interface ProductInfo {
   target_audience: string;
 }
 
+export interface ExtensionDetail {
+  asin: string;
+  marketplace: string;
+  title: string;
+  brand: string;
+  price: string;
+  rating: string;
+  review_count: string;
+  bullets: string[];
+  description: string;
+  images: string[];
+}
+
 export interface ScrapeSummary {
   title: string;
   bullets: string[];

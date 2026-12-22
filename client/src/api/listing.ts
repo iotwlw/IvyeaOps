@@ -1,7 +1,7 @@
 // Listing 工作台 API 层：普通请求 + 后台 job（SSE 进度、轮询兜底）。
 // 自己一个 axios 实例：生图 / 抓取的请求很长，不能套公共实例的 30 秒超时。
 import axios from "axios";
-import type { Job, ProjectDetail, ProjectSummary, RefImages } from "../types/listing";
+import type { ExtensionDetail, Job, ProjectDetail, ProjectSummary, RefImages } from "../types/listing";
 import { errText } from "../lib/errText";
 
 const api = axios.create({ baseURL: "/api/listing", withCredentials: true });
@@ -101,6 +101,9 @@ export const getProjectJobs = async (id: string): Promise<{ jobs: Job[]; active:
 
 export const startScrape = async (id: string): Promise<Job> =>
   (await api.post(`/projects/${id}/scrape`)).data;
+
+export const saveExtensionDetail = async (id: string, detail: ExtensionDetail) =>
+  api.post(`/projects/${id}/extension-scrape`, detail, { timeout: 15000 });
 
 export const startAnalyze = async (id: string): Promise<Job> =>
   (await api.post(`/projects/${id}/ai-analyze`)).data;

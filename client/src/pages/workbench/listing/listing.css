@@ -32,6 +32,12 @@
 .lst-rail .card{gap:8px}
 .lst-rail-create{display:grid;grid-template-columns:1fr auto;gap:5px;margin-bottom:2px}
 .lst-rail-create .lst-btn{grid-column:1 / -1;justify-content:center}
+.lst-extension{margin:8px 0;color:var(--t2);font-size:var(--fs-10);line-height:1.6;overflow-wrap:anywhere}
+.lst-extension label{display:flex;gap:5px;align-items:center}
+.lst-extension input{margin:0;accent-color:var(--acc)}
+.lst-extension summary{cursor:pointer;color:var(--acc);margin-top:4px}
+.lst-extension p,.lst-extension .lst-btn{margin:6px 0 0}
+.lst-extension code{user-select:all}
 .lst-rail-search{display:flex;align-items:center;gap:6px;margin:6px 0 2px;padding:4px 7px;border:1px solid var(--b);border-radius:5px;background:var(--bg1);color:var(--t3)}
 .lst-rail-search input{flex:1;min-width:0;border:0;background:transparent;color:var(--t);font:500 var(--fs-105)/1.4 var(--font);outline:none}
 .lst-rail-list{margin-top:6px}
